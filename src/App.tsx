@@ -21,7 +21,7 @@ import { CompanySettings } from './components/CompanySettings';
 import { VatTestCasesModal } from './components/VatTestCasesModal';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { CustomerInvoiceView } from './components/CustomerInvoiceView';
-import { SupabaseSyncModal } from './components/SupabaseSyncModal';
+import { GoogleCloudSyncModal } from './components/GoogleCloudSyncModal';
 import { PurchaseInvoiceEditor } from './components/PurchaseInvoiceEditor';
 import { PurchaseInvoicePreview } from './components/PurchaseInvoicePreview';
 import { PurchaseHistory } from './components/PurchaseHistory';
@@ -29,7 +29,9 @@ import { SupplierManager } from './components/SupplierManager';
 import { ReportsView } from './components/ReportsView';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PlayStoreGuideModal } from './components/PlayStoreGuideModal';
-import { fetchInvoicesFromSupabase, fetchSingleInvoiceFromSupabase } from './utils/supabaseClient';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './utils/firebase';
+import { fullTwoWayGoogleCloudSync } from './utils/googleCloudSync';
 
 const LANG_STORAGE_KEY = 'saudi_invoice_app_language';
 
@@ -65,11 +67,13 @@ export default function App() {
   // Print Preview Modal State
   const [printPreviewInvoice, setPrintPreviewInvoice] = useState<Invoice | null>(null);
 
-  // Modals
+  // Modals & Cloud Auth State
   const [isVatTestOpen, setIsVatTestOpen] = useState(false);
-  const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
+  const [isGoogleCloudModalOpen, setIsGoogleCloudModalOpen] = useState(false);
+  const [isCloudConnected, setIsCloudConnected] = useState<boolean>(() => !!auth.currentUser);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isPlayStoreModalOpen, setIsPlayStoreModalOpen] = useState(false);
+  const [manualLookupError, setManualLookupError] = useState<string | null>(null);
 
   // Customer Public View Mode (when opened via link from WhatsApp / SMS)
   const [isCustomerPublicMode, setIsCustomerPublicMode] = useState<boolean>(() => {
@@ -98,47 +102,92 @@ export default function App() {
   const [customerLookupFailed, setCustomerLookupFailed] = useState(false);
   const [manualInvoiceInput, setManualInvoiceInput] = useState('');
 
-  // Bulk sync all stored invoices to server on launch and pull cloud invoices from Supabase
+  // Restore any persisted server disk invoices, bulk sync local invoices, and auto-sync with Google Cloud Firestore
   useEffect(() => {
-    const list = storage.getInvoices();
-    if (list.length > 0) {
-      fetch('/api/invoices/bulk-publish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invoices: list }),
-      }).catch(() => {});
-    }
+    const syncDiskAndLocal = async () => {
+      const localList = storage.getInvoices();
+      const map = new Map<string, Invoice>();
+      localList.forEach((inv) => map.set(inv.id, inv));
 
-    // Pull invoices from Supabase cloud database and merge with local storage
-    fetchInvoicesFromSupabase().then((res) => {
-      if (res.invoices && res.invoices.length > 0) {
-        const localList = storage.getInvoices();
-        const map = new Map<string, Invoice>();
-        localList.forEach((inv) => map.set(inv.id, inv));
-        let hasNew = false;
-        res.invoices.forEach((inv) => {
-          if (!isDemoInvoice(inv) && !map.has(inv.id)) {
-            map.set(inv.id, inv);
-            hasNew = true;
+      try {
+        const res = await fetch('/api/invoices');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.invoices) && data.invoices.length > 0) {
+            let added = false;
+            data.invoices.forEach((inv: Invoice) => {
+              if (inv && !isDemoInvoice(inv) && !map.has(inv.id)) {
+                map.set(inv.id, inv);
+                added = true;
+              }
+            });
+            if (added) {
+              const merged = Array.from(map.values()).sort(
+                (a, b) =>
+                  new Date(b.issueDate || b.createdAt || 0).getTime() -
+                  new Date(a.issueDate || a.createdAt || 0).getTime()
+              );
+              storage.saveInvoices(merged);
+              setInvoices(merged);
+            }
           }
-        });
-        if (hasNew) {
-          const merged = Array.from(map.values()).sort(
-            (a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()
-          );
-          storage.saveInvoices(merged);
-          setInvoices(merged);
         }
+      } catch {
+        // Ignore on static hosting
       }
-    }).catch(() => {});
+
+      const finalList = storage.getInvoices();
+      if (finalList.length > 0) {
+        fetch('/api/invoices/bulk-publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invoices: finalList }),
+        }).catch(() => {});
+      }
+    };
+
+    syncDiskAndLocal();
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setIsCloudConnected(!!user && !!user.emailVerified);
+      if (user && user.emailVerified) {
+        fullTwoWayGoogleCloudSync({
+          invoices: storage.getInvoices(),
+          purchaseInvoices: storage.getPurchaseInvoices(),
+          customers: storage.getCustomers(),
+          suppliers: storage.getSuppliers(),
+          products: storage.getProducts(),
+          company: storage.getCompany(),
+        })
+          .then((res) => {
+            if (res.success) {
+              storage.saveInvoices(res.invoices);
+              storage.savePurchaseInvoices(res.purchaseInvoices);
+              storage.saveCustomers(res.customers);
+              storage.saveSuppliers(res.suppliers);
+              storage.saveProducts(res.products);
+              if (res.company) {
+                storage.saveCompany(res.company, {
+                  skipCloudSync: true,
+                  preserveTimestamp: true,
+                });
+              }
+              refreshData();
+            }
+          })
+          .catch(() => {});
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
-  // Fetch invoice from Supabase or server if external customer opened link on their device
+  // Fetch invoice from local server cache if external customer opened link on their device
   useEffect(() => {
     if (!isCustomerPublicMode) return;
     const params = new URLSearchParams(window.location.search);
 
-    // 1. Try decoding embedded snapshot if present (zero server reliance - perfect for static Netlify CDN)
+    // 1. Try decoding embedded snapshot if present (zero server reliance)
     const encodedDoc = params.get('d') || params.get('data') || params.get('doc');
     if (encodedDoc) {
       try {
@@ -153,42 +202,21 @@ export default function App() {
       }
     }
 
-    // 2. Fetch directly from Supabase (works on Netlify serverless static hosting) or server fallback
+    // 2. Fetch from server cache endpoint
     const target = params.get('inv') || params.get('invoice') || params.get('id') || params.get('invoiceId');
     if (target && !publicViewInvoice) {
-      fetchSingleInvoiceFromSupabase(target).then((supaInv) => {
-        if (supaInv) {
-          setPublicViewInvoice(supaInv);
-          setCustomerLookupFailed(false);
-          return;
-        }
-        // Fall back to server endpoint
-        fetch(`/api/invoices/${encodeURIComponent(target)}`)
-          .then((res) => res.json())
-          .then((data) => {
-            if (data?.invoice) {
-              setPublicViewInvoice(data.invoice);
-            } else {
-              setCustomerLookupFailed(true);
-            }
-          })
-          .catch(() => {
+      fetch(`/api/invoices/${encodeURIComponent(target)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.invoice) {
+            setPublicViewInvoice(data.invoice);
+          } else {
             setCustomerLookupFailed(true);
-          });
-      }).catch(() => {
-        fetch(`/api/invoices/${encodeURIComponent(target)}`)
-          .then((res) => res.json())
-          .then((data) => {
-            if (data?.invoice) {
-              setPublicViewInvoice(data.invoice);
-            } else {
-              setCustomerLookupFailed(true);
-            }
-          })
-          .catch(() => {
-            setCustomerLookupFailed(true);
-          });
-      });
+          }
+        })
+        .catch(() => {
+          setCustomerLookupFailed(true);
+        });
     } else if (!target) {
       setCustomerLookupFailed(true);
     }
@@ -206,9 +234,14 @@ export default function App() {
   };
 
   const refreshData = () => {
-    setInvoices(storage.getInvoices());
+    const latestInvoices = storage.getInvoices();
+    setInvoices(latestInvoices);
     setPurchaseInvoices(storage.getPurchaseInvoices());
     setCompany(storage.getCompany());
+    setCurrentInvoice((prev) => {
+      if (!prev) return prev;
+      return latestInvoices.find((i) => i.id === prev.id) || prev;
+    });
   };
 
   // Nav Handlers - Sales
@@ -406,8 +439,8 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   if (!manualInvoiceInput.trim()) return;
+                  setManualLookupError(null);
                   const target = manualInvoiceInput.trim();
-                  // Check localStorage first
                   const list = storage.getInvoices();
                   const found = list.find((i) => i.invoiceNumber.toLowerCase() === target.toLowerCase() || i.id === target);
                   if (found) {
@@ -415,45 +448,28 @@ export default function App() {
                     setCustomerLookupFailed(false);
                     return;
                   }
-                  // Check Supabase cloud database
-                  fetchSingleInvoiceFromSupabase(target).then((supaInv) => {
-                    if (supaInv) {
-                      setPublicViewInvoice(supaInv);
-                      setCustomerLookupFailed(false);
-                      return;
-                    }
-                    // Otherwise fetch from server
-                    fetch(`/api/invoices/${encodeURIComponent(target)}`)
-                      .then((res) => res.json())
-                      .then((data) => {
-                        if (data?.invoice) {
-                          setPublicViewInvoice(data.invoice);
-                          setCustomerLookupFailed(false);
-                        } else {
-                          alert(lang === 'ar' ? 'لم يتم العثور على الفاتورة' : 'Invoice not found');
-                        }
-                      })
-                      .catch(() => {
-                        alert(lang === 'ar' ? 'لم يتم العثور على الفاتورة' : 'Invoice not found');
-                      });
-                  }).catch(() => {
-                    fetch(`/api/invoices/${encodeURIComponent(target)}`)
-                      .then((res) => res.json())
-                      .then((data) => {
-                        if (data?.invoice) {
-                          setPublicViewInvoice(data.invoice);
-                          setCustomerLookupFailed(false);
-                        } else {
-                          alert(lang === 'ar' ? 'لم يتم العثور على الفاتورة' : 'Invoice not found');
-                        }
-                      });
-                  });
+                  fetch(`/api/invoices/${encodeURIComponent(target)}`)
+                    .then((res) => res.json())
+                    .then((data) => {
+                      if (data?.invoice) {
+                        setPublicViewInvoice(data.invoice);
+                        setCustomerLookupFailed(false);
+                      } else {
+                        setManualLookupError(lang === 'ar' ? 'لم يتم العثور على الفاتورة' : 'Invoice not found');
+                      }
+                    })
+                    .catch(() => {
+                      setManualLookupError(lang === 'ar' ? 'لم يتم العثور على الفاتورة' : 'Invoice not found');
+                    });
                 }}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition"
               >
                 {lang === 'ar' ? 'بحث' : 'Search'}
               </button>
             </div>
+            {manualLookupError && (
+              <p className="text-xs font-semibold text-rose-600">{manualLookupError}</p>
+            )}
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-400">مركز الملك للدهانات</span>
@@ -514,7 +530,8 @@ export default function App() {
         onSelectTab={setActiveTab}
         company={company}
         onOpenVatTests={() => setIsVatTestOpen(true)}
-        onOpenSupabase={() => setIsSupabaseModalOpen(true)}
+        onOpenGoogleCloud={() => setIsGoogleCloudModalOpen(true)}
+        isCloudConnected={isCloudConnected}
         lang={lang}
         onToggleLanguage={handleToggleLanguage}
         onOpenInstallModal={() => setIsInstallModalOpen(true)}
@@ -531,7 +548,8 @@ export default function App() {
             onEditInvoice={handleEditInvoice}
             onDeleteInvoice={handleDeleteInvoice}
             onOpenVatTests={() => setIsVatTestOpen(true)}
-            onOpenSupabase={() => setIsSupabaseModalOpen(true)}
+            onOpenGoogleCloud={() => setIsGoogleCloudModalOpen(true)}
+            isCloudConnected={isCloudConnected}
             lang={lang}
             onPrintInvoice={handleOpenPrintPreview}
             onNewPurchaseInvoice={handleNewPurchaseInvoice}
@@ -540,6 +558,7 @@ export default function App() {
             onOpenReports={() => setActiveTab('REPORTS')}
             onOpenInstallModal={() => setIsInstallModalOpen(true)}
             onOpenPlayStoreModal={() => setIsPlayStoreModalOpen(true)}
+            onOpenSalesHistory={() => setActiveTab('INVOICE_HISTORY')}
           />
         )}
 
@@ -703,16 +722,17 @@ export default function App() {
         }}
       />
 
-      {/* Supabase Cloud Database Management & Sync Modal */}
-      <SupabaseSyncModal
-        isOpen={isSupabaseModalOpen}
-        onClose={() => setIsSupabaseModalOpen(false)}
+      {/* Google Cloud Firestore Database Management & Sync Modal */}
+      <GoogleCloudSyncModal
+        isOpen={isGoogleCloudModalOpen}
+        onClose={() => setIsGoogleCloudModalOpen(false)}
         lang={lang}
         invoices={invoices}
-        onInvoicesSynced={(updated) => {
-          setInvoices(updated);
-          if (updated.length > 0 && !currentInvoice) {
-            setCurrentInvoice(updated[0]);
+        onDataSynced={() => {
+          refreshData();
+          const latest = storage.getInvoices();
+          if (latest.length > 0 && !currentInvoice) {
+            setCurrentInvoice(latest[0]);
           }
         }}
       />

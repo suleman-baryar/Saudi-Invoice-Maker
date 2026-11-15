@@ -41,7 +41,8 @@ interface NavbarProps {
   onSelectTab: (tab: NavTab) => void;
   company: CompanyProfile;
   onOpenVatTests: () => void;
-  onOpenSupabase: () => void;
+  onOpenGoogleCloud: () => void;
+  isCloudConnected?: boolean;
   lang: Language;
   onToggleLanguage: (nextLang: Language) => void;
   onOpenInstallModal?: () => void;
@@ -53,7 +54,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectTab,
   company,
   onOpenVatTests,
-  onOpenSupabase,
+  onOpenGoogleCloud,
+  isCloudConnected = false,
   lang,
   onToggleLanguage,
   onOpenInstallModal,
@@ -316,16 +318,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>{t.nav.newPurchaseBtn}</span>
               </button>
 
-              {/* Supabase Cloud */}
+              {/* Google Cloud */}
               <button
                 type="button"
-                onClick={onOpenSupabase}
-                title={isRtl ? 'قاعدة بيانات Supabase السحابية' : 'Supabase Cloud Database'}
-                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 transition shadow-2xs"
+                onClick={onOpenGoogleCloud}
+                title={isRtl ? 'قاعدة بيانات Google Cloud السحابية' : 'Google Cloud Database'}
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 transition shadow-2xs"
               >
-                <Database className="w-3.5 h-3.5 text-emerald-700" />
-                <span className="hidden xl:inline">{isRtl ? 'سوبابيز' : 'Supabase'}</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <Database className="w-3.5 h-3.5 text-blue-700" />
+                <span className="hidden xl:inline">{isRtl ? 'جوجل كلاود' : 'Google Cloud'}</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isCloudConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
               </button>
 
               {/* VAT 15% Test */}
@@ -551,14 +557,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onOpenSupabase();
+                  onOpenGoogleCloud();
                   setMobileMenuOpen(false);
                 }}
-                className="w-full p-2 text-center text-xs font-bold text-emerald-950 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-center gap-2"
+                className="w-full p-2 text-center text-xs font-bold text-blue-950 bg-blue-50 border border-blue-200 rounded-xl flex items-center justify-center gap-2"
               >
-                <Database className="w-4 h-4 text-emerald-700" />
-                <span>{isRtl ? 'قاعدة بيانات Supabase السحابية' : 'Supabase Cloud Database'}</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <Database className="w-4 h-4 text-blue-700" />
+                <span>{isRtl ? 'قاعدة بيانات Google Cloud السحابية' : 'Google Cloud Database'}</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isCloudConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
               </button>
 
               <button

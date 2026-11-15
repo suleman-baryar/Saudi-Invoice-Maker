@@ -1,0 +1,389 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function optStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function optNum(data, field) {
+      return !(field in data) || (data[field] is number);
+    }
+
+    function optBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidCompany(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'nameAr', 'nameEn', 'vatNumber', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'nameAr', 'nameEn', 'vatNumber', 'crNumber', 'phone', 'email',
+          'buildingNo', 'streetAr', 'streetEn', 'districtAr', 'districtEn', 'cityAr', 'cityEn',
+          'postalCode', 'countryAr', 'countryEn', 'logoUrl', 'bankName', 'bankIban',
+          'footerNotesAr', 'footerNotesEn', 'defaultVatRate', 'defaultPricingMode', 'invoicePrefix',
+          'whatsappBusinessName', 'whatsappPhoneNumberId', 'whatsappAccessToken', 'whatsappNoReplyMessage',
+          'hidePhoneOnInvoice', 'enableInvoiceWatermark', 'watermarkType', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid == request.auth.uid
+        && data.nameAr is string && data.nameAr.size() <= 300
+        && data.nameEn is string && data.nameEn.size() <= 300
+        && data.vatNumber is string && data.vatNumber.size() <= 30
+        && optStr(data, 'crNumber', 30)
+        && optStr(data, 'phone', 40)
+        && optStr(data, 'email', 160)
+        && optStr(data, 'buildingNo', 40)
+        && optStr(data, 'streetAr', 200)
+        && optStr(data, 'streetEn', 200)
+        && optStr(data, 'districtAr', 200)
+        && optStr(data, 'districtEn', 200)
+        && optStr(data, 'cityAr', 120)
+        && optStr(data, 'cityEn', 120)
+        && optStr(data, 'postalCode', 30)
+        && optStr(data, 'countryAr', 120)
+        && optStr(data, 'countryEn', 120)
+        && optStr(data, 'logoUrl', 400000)
+        && optStr(data, 'bankName', 200)
+        && optStr(data, 'bankIban', 80)
+        && optStr(data, 'footerNotesAr', 1000)
+        && optStr(data, 'footerNotesEn', 1000)
+        && optNum(data, 'defaultVatRate')
+        && (!('defaultPricingMode' in data) || data.defaultPricingMode in ['INCLUSIVE', 'EXCLUSIVE'])
+        && optStr(data, 'invoicePrefix', 40)
+        && optStr(data, 'whatsappBusinessName', 200)
+        && optStr(data, 'whatsappPhoneNumberId', 100)
+        && optStr(data, 'whatsappAccessToken', 1000)
+        && optStr(data, 'whatsappNoReplyMessage', 1000)
+        && optBool(data, 'hidePhoneOnInvoice')
+        && optBool(data, 'enableInvoiceWatermark')
+        && (!('watermarkType' in data) || data.watermarkType in ['AUTO', 'PAID', 'DRAFT'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'nameAr', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'nameAr', 'nameEn', 'phone', 'email', 'vatNumber', 'crNumber',
+          'addressAr', 'addressEn', 'cityAr', 'cityEn', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid == request.auth.uid
+        && data.nameAr is string && data.nameAr.size() <= 300
+        && optStr(data, 'nameEn', 300)
+        && data.phone is string && data.phone.size() <= 40
+        && optStr(data, 'email', 160)
+        && optStr(data, 'vatNumber', 30)
+        && optStr(data, 'crNumber', 30)
+        && optStr(data, 'addressAr', 400)
+        && optStr(data, 'addressEn', 400)
+        && optStr(data, 'cityAr', 120)
+        && optStr(data, 'cityEn', 120)
+        && optStr(data, 'notes', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'nameAr', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'nameAr', 'nameEn', 'companyNameAr', 'companyNameEn', 'contactPerson',
+          'phone', 'email', 'vatNumber', 'crNumber', 'addressAr', 'addressEn', 'cityAr', 'cityEn',
+          'openingBalance', 'totalPurchases', 'totalPaid', 'currentBalance', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid == request.auth.uid
+        && data.nameAr is string && data.nameAr.size() <= 300
+        && optStr(data, 'nameEn', 300)
+        && optStr(data, 'companyNameAr', 300)
+        && optStr(data, 'companyNameEn', 300)
+        && optStr(data, 'contactPerson', 200)
+        && data.phone is string && data.phone.size() <= 40
+        && optStr(data, 'email', 160)
+        && optStr(data, 'vatNumber', 30)
+        && optStr(data, 'crNumber', 30)
+        && optStr(data, 'addressAr', 400)
+        && optStr(data, 'addressEn', 400)
+        && optStr(data, 'cityAr', 120)
+        && optStr(data, 'cityEn', 120)
+        && optNum(data, 'openingBalance')
+        && optNum(data, 'totalPurchases')
+        && optNum(data, 'totalPaid')
+        && optNum(data, 'currentBalance')
+        && optStr(data, 'notes', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'code', 'nameAr', 'unitPrice', 'vatRate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'code', 'nameAr', 'nameEn', 'unitPrice', 'unitAr', 'unitEn',
+          'vatRate', 'category', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid == request.auth.uid
+        && data.code is string && data.code.size() <= 80
+        && data.nameAr is string && data.nameAr.size() <= 300
+        && optStr(data, 'nameEn', 300)
+        && data.unitPrice is number
+        && optStr(data, 'unitAr', 60)
+        && optStr(data, 'unitEn', 60)
+        && data.vatRate is number
+        && optStr(data, 'category', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalesInvoice(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'invoiceNumber', 'issueDate', 'status', 'pricingMode', 'items', 'grandTotal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'invoiceNumber', 'issueDate', 'issueTime', 'status', 'pricingMode',
+          'company', 'customer', 'deliveryAddressAr', 'deliveryAddressEn', 'items',
+          'subtotalBeforeVat', 'totalDiscount', 'taxableAmount', 'totalVat', 'grandTotal',
+          'paymentMethod', 'paymentStatus', 'amountPaid',
+          'notesAr', 'notesEn', 'termsAr', 'termsEn', 'zatcaQrBase64',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid == request.auth.uid
+        && data.invoiceNumber is string && data.invoiceNumber.size() <= 80
+        && data.issueDate is string && data.issueDate.size() <= 30
+        && optStr(data, 'issueTime', 30)
+        && data.status in ['DRAFT', 'FINALIZED', 'CANCELLED']
+        && data.pricingMode in ['INCLUSIVE', 'EXCLUSIVE']
+        && (!('company' in data) || data.company is map)
+        && (!('customer' in data) || data.customer is map)
+        && optStr(data, 'deliveryAddressAr', 400)
+        && optStr(data, 'deliveryAddressEn', 400)
+        && data.items is list && data.items.size() <= 200 && (data.items.size() == 0 || data.items[0] is map)
+        && optNum(data, 'subtotalBeforeVat')
+        && optNum(data, 'totalDiscount')
+        && optNum(data, 'taxableAmount')
+        && optNum(data, 'totalVat')
+        && data.grandTotal is number
+        && (!('paymentMethod' in data) || data.paymentMethod in ['CASH', 'CARD', 'BANK_TRANSFER', 'CREDIT', 'OTHER'])
+        && (!('paymentStatus' in data) || data.paymentStatus in ['PAID', 'UNPAID', 'PARTIALLY_PAID'])
+        && optNum(data, 'amountPaid')
+        && optStr(data, 'notesAr', 2000)
+        && optStr(data, 'notesEn', 2000)
+        && optStr(data, 'termsAr', 2000)
+        && optStr(data, 'termsEn', 2000)
+        && optStr(data, 'zatcaQrBase64', 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseInvoice(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'invoiceNumber', 'issueDate', 'status', 'pricingMode', 'items', 'grandTotal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'invoiceNumber', 'supplierInvoiceNumber', 'purchaseOrderNumber',
+          'issueDate', 'issueTime', 'dueDate', 'status', 'pricingMode',
+          'supplier', 'items',
+          'subtotalBeforeVat', 'totalDiscount', 'taxableAmount', 'totalVat', 'grandTotal',
+          'paymentMethod', 'paymentStatus', 'amountPaid', 'remainingBalance', 'payments',
+          'notesAr', 'notesEn', 'internalReference', 'cancellationReason', 'cancelledAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid == request.auth.uid
+        && data.invoiceNumber is string && data.invoiceNumber.size() <= 80
+        && optStr(data, 'supplierInvoiceNumber', 80)
+        && optStr(data, 'purchaseOrderNumber', 80)
+        && data.issueDate is string && data.issueDate.size() <= 30
+        && optStr(data, 'issueTime', 30)
+        && optStr(data, 'dueDate', 30)
+        && data.status in ['DRAFT', 'FINALIZED', 'CANCELLED']
+        && data.pricingMode in ['INCLUSIVE', 'EXCLUSIVE']
+        && (!('supplier' in data) || data.supplier is map)
+        && data.items is list && data.items.size() <= 200 && (data.items.size() == 0 || data.items[0] is map)
+        && optNum(data, 'subtotalBeforeVat')
+        && optNum(data, 'totalDiscount')
+        && optNum(data, 'taxableAmount')
+        && optNum(data, 'totalVat')
+        && data.grandTotal is number
+        && (!('paymentMethod' in data) || data.paymentMethod in ['CASH', 'CARD', 'BANK_TRANSFER', 'CREDIT', 'OTHER'])
+        && (!('paymentStatus' in data) || data.paymentStatus in ['PAID', 'UNPAID', 'PARTIALLY_PAID'])
+        && optNum(data, 'amountPaid')
+        && optNum(data, 'remainingBalance')
+        && (!('payments' in data) || (data.payments is list && data.payments.size() <= 200 && (data.payments.size() == 0 || data.payments[0] is map)))
+        && optStr(data, 'notesAr', 2000)
+        && optStr(data, 'notesEn', 2000)
+        && optStr(data, 'internalReference', 200)
+        && optStr(data, 'cancellationReason', 500)
+        && optStr(data, 'cancelledAt', 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      match /company/{companyId} {
+        allow get: if isValidId(companyId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isVerifiedUser() && isOwner(userId)
+          && isValidCompany(incoming())
+          && incoming().id == companyId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isVerifiedUser() && isOwner(userId)
+          && isValidCompany(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nameAr', 'nameEn', 'vatNumber', 'crNumber', 'phone', 'email',
+            'buildingNo', 'streetAr', 'streetEn', 'districtAr', 'districtEn', 'cityAr', 'cityEn',
+            'postalCode', 'countryAr', 'countryEn', 'logoUrl', 'bankName', 'bankIban',
+            'footerNotesAr', 'footerNotesEn', 'defaultVatRate', 'defaultPricingMode', 'invoicePrefix',
+            'whatsappBusinessName', 'whatsappPhoneNumberId', 'whatsappAccessToken', 'whatsappNoReplyMessage',
+            'hidePhoneOnInvoice', 'enableInvoiceWatermark', 'watermarkType', 'updatedAt'
+          ]);
+        allow delete: if isValidId(companyId) && isVerifiedUser() && isOwner(userId) && existing().ownerUid == request.auth.uid;
+      }
+
+      match /customers/{customerId} {
+        allow get: if isValidId(customerId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(customerId) && isVerifiedUser() && isOwner(userId)
+          && isValidCustomer(incoming())
+          && incoming().id == customerId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(customerId) && isVerifiedUser() && isOwner(userId)
+          && isValidCustomer(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nameAr', 'nameEn', 'phone', 'email', 'vatNumber', 'crNumber',
+            'addressAr', 'addressEn', 'cityAr', 'cityEn', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(customerId) && isVerifiedUser() && isOwner(userId) && existing().ownerUid == request.auth.uid;
+      }
+
+      match /suppliers/{supplierId} {
+        allow get: if isValidId(supplierId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(supplierId) && isVerifiedUser() && isOwner(userId)
+          && isValidSupplier(incoming())
+          && incoming().id == supplierId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(supplierId) && isVerifiedUser() && isOwner(userId)
+          && isValidSupplier(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nameAr', 'nameEn', 'companyNameAr', 'companyNameEn', 'contactPerson',
+            'phone', 'email', 'vatNumber', 'crNumber', 'addressAr', 'addressEn', 'cityAr', 'cityEn',
+            'openingBalance', 'totalPurchases', 'totalPaid', 'currentBalance', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(supplierId) && isVerifiedUser() && isOwner(userId) && existing().ownerUid == request.auth.uid;
+      }
+
+      match /products/{productId} {
+        allow get: if isValidId(productId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(productId) && isVerifiedUser() && isOwner(userId)
+          && isValidProduct(incoming())
+          && incoming().id == productId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(productId) && isVerifiedUser() && isOwner(userId)
+          && isValidProduct(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'nameAr', 'nameEn', 'unitPrice', 'unitAr', 'unitEn',
+            'vatRate', 'category', 'updatedAt'
+          ]);
+        allow delete: if isValidId(productId) && isVerifiedUser() && isOwner(userId) && existing().ownerUid == request.auth.uid;
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(invoiceId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(invoiceId) && isVerifiedUser() && isOwner(userId)
+          && isValidSalesInvoice(incoming())
+          && incoming().id == invoiceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(invoiceId) && isVerifiedUser() && isOwner(userId)
+          && isValidSalesInvoice(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'invoiceNumber', 'issueDate', 'issueTime', 'status', 'pricingMode',
+            'company', 'customer', 'deliveryAddressAr', 'deliveryAddressEn', 'items',
+            'subtotalBeforeVat', 'totalDiscount', 'taxableAmount', 'totalVat', 'grandTotal',
+            'paymentMethod', 'paymentStatus', 'amountPaid',
+            'notesAr', 'notesEn', 'termsAr', 'termsEn', 'zatcaQrBase64', 'updatedAt'
+          ]);
+        allow delete: if isValidId(invoiceId) && isVerifiedUser() && isOwner(userId) && existing().ownerUid == request.auth.uid;
+      }
+
+      match /purchaseInvoices/{purchaseInvoiceId} {
+        allow get: if isValidId(purchaseInvoiceId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(purchaseInvoiceId) && isVerifiedUser() && isOwner(userId)
+          && isValidPurchaseInvoice(incoming())
+          && incoming().id == purchaseInvoiceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(purchaseInvoiceId) && isVerifiedUser() && isOwner(userId)
+          && isValidPurchaseInvoice(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'invoiceNumber', 'supplierInvoiceNumber', 'purchaseOrderNumber',
+            'issueDate', 'issueTime', 'dueDate', 'status', 'pricingMode',
+            'supplier', 'items',
+            'subtotalBeforeVat', 'totalDiscount', 'taxableAmount', 'totalVat', 'grandTotal',
+            'paymentMethod', 'paymentStatus', 'amountPaid', 'remainingBalance', 'payments',
+            'notesAr', 'notesEn', 'internalReference', 'cancellationReason', 'cancelledAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(purchaseInvoiceId) && isVerifiedUser() && isOwner(userId) && existing().ownerUid == request.auth.uid;
+      }
+    }
+  }
+}

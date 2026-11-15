@@ -12,29 +12,19 @@ import {
   CheckCircle,
   CreditCard,
   MapPin,
-  Globe,
   ShieldCheck,
   Lock,
   Smartphone,
   Database,
   Cloud,
-  ExternalLink,
-  RefreshCw,
-  Copy,
   Stamp,
   Share,
-  PlusSquare,
   Zap,
   WifiOff,
 } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import {
-  DEFAULT_SUPABASE_PROJECT_ID,
-  DEFAULT_SUPABASE_URL,
-  SUPABASE_SQL_SCHEMA,
-  syncAllToSupabase,
-  testSupabaseHealth,
-} from '../utils/supabaseClient';
+import { auth, GOOGLE_CLOUD_PROJECT_ID } from '../utils/firebase';
+import { pushAllLocalToGoogleCloud, signInWithGoogleCloud } from '../utils/googleCloudSync';
 
 interface CompanySettingsProps {
   onSaved: () => void;
@@ -43,68 +33,164 @@ interface CompanySettingsProps {
 
 export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang }) => {
   const [profile, setProfile] = useState<CompanyProfile>(storage.getCompany());
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
-  const [supabaseSyncStatus, setSupabaseSyncStatus] = useState<string | null>(null);
-  const [isSupabaseSyncing, setIsSupabaseSyncing] = useState(false);
-  const [isSqlCopied, setIsSqlCopied] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<string | null>(null);
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const t = translations[lang].settings;
   const isRtl = lang === 'ar';
 
-  const handleSyncToSupabase = async () => {
-    setIsSupabaseSyncing(true);
-    setSupabaseSyncStatus(null);
+  const handleSyncToGoogleCloud = async () => {
+    setIsCloudSyncing(true);
+    setCloudSyncStatus(null);
     try {
-      const invoices = storage.getInvoices();
-      const customers = storage.getCustomers();
-      const company = storage.getCompany();
-      const products = storage.getProducts();
-      const res = await syncAllToSupabase(invoices, customers, company, products);
+      if (!auth.currentUser) {
+        await signInWithGoogleCloud();
+      }
+      const res = await pushAllLocalToGoogleCloud({
+        invoices: storage.getInvoices(),
+        purchaseInvoices: storage.getPurchaseInvoices(),
+        customers: storage.getCustomers(),
+        suppliers: storage.getSuppliers(),
+        products: storage.getProducts(),
+        company: storage.getCompany(),
+      });
       if (res.success) {
-        setSupabaseSyncStatus(
+        setCloudSyncStatus(
           isRtl
-            ? `تمت المزامنة بنجاح! تم رفع ${res.syncedCount} فاتورة إلى سوبابيز.`
-            : `Synced successfully! ${res.syncedCount} invoices uploaded to Supabase.`
+            ? `تمت المزامنة بنجاح! تم حفظ ${res.syncedCount} سجل في Google Cloud Firestore.`
+            : `Synced successfully! ${res.syncedCount} records saved to Google Cloud Firestore.`
         );
       } else {
-        setSupabaseSyncStatus(res.error || (isRtl ? 'فشلت المزامنة' : 'Sync failed'));
+        setCloudSyncStatus(res.error || (isRtl ? 'فشلت المزامنة' : 'Sync failed'));
       }
-    } catch (e: any) {
-      setSupabaseSyncStatus(e.message || (isRtl ? 'خطأ أثناء المزامنة' : 'Error during sync'));
+    } catch (e: unknown) {
+      setCloudSyncStatus(e instanceof Error ? e.message : (isRtl ? 'خطأ أثناء المزامنة' : 'Error during sync'));
     } finally {
-      setIsSupabaseSyncing(false);
+      setIsCloudSyncing(false);
     }
   };
 
-  const handleCopySql = () => {
-    navigator.clipboard.writeText(SUPABASE_SQL_SCHEMA);
-    setIsSqlCopied(true);
-    setTimeout(() => setIsSqlCopied(false), 2500);
-  };
-
   const handleChange = (field: keyof CompanyProfile, value: unknown) => {
+    setSaveError(null);
+    setSaveSuccess(null);
     setProfile((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          handleChange('logoUrl', reader.result);
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) return;
+
+      // SVG or already small image (< 120KB) can be kept directly
+      if (file.type === 'image/svg+xml' || rawDataUrl.length <= 120000) {
+        handleChange('logoUrl', rawDataUrl);
+        return;
+      }
+
+      // Compress larger raster logos so they always fit inside localStorage & Firestore limits cleanly
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 420;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          handleChange('logoUrl', rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const pngUrl = canvas.toDataURL('image/png');
+        const finalUrl = pngUrl.length <= 180000 ? pngUrl : canvas.toDataURL('image/jpeg', 0.82);
+        handleChange('logoUrl', finalUrl);
       };
-      reader.readAsDataURL(file);
-    }
+      img.onerror = () => {
+        handleChange('logoUrl', rawDataUrl);
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    storage.saveCompany(profile);
-    setSaveSuccess(true);
-    onSaved();
-    setTimeout(() => setSaveSuccess(false), 3000);
+    setSaveError(null);
+    setSaveSuccess(null);
+
+    const nameAr = (profile.nameAr || '').trim();
+    const nameEn = (profile.nameEn || '').trim();
+    if (!nameAr && !nameEn) {
+      setSaveError(
+        isRtl
+          ? 'يرجى إدخال اسم المنشأة بالعربية أو بالإنجليزية على الأقل قبل الحفظ.'
+          : 'Please enter at least the Arabic or English business name before saving.'
+      );
+      return;
+    }
+
+    const cleanedProfile: CompanyProfile = {
+      ...profile,
+      nameAr: nameAr || nameEn,
+      nameEn: nameEn || nameAr,
+      vatNumber: (profile.vatNumber || '').trim(),
+      crNumber: (profile.crNumber || '').trim(),
+      phone: (profile.phone || '').trim(),
+      email: (profile.email || '').trim(),
+    };
+
+    setIsSaving(true);
+    try {
+      const result = await storage.saveCompanyWithSync(cleanedProfile);
+      setProfile(result.company);
+      onSaved();
+
+      if (result.syncedToCloud) {
+        setSaveSuccess(
+          isRtl
+            ? 'تم حفظ إعدادات المنشأة بنجاح وتحديثها في Google Cloud Firestore!'
+            : 'Company settings saved & synced to Google Cloud Firestore!'
+        );
+      } else if (result.error && !result.skippedCloud) {
+        setSaveSuccess(
+          isRtl
+            ? 'تم حفظ الإعدادات محلياً على جهازك.'
+            : 'Company settings saved locally on this device.'
+        );
+        setSaveError(
+          isRtl
+            ? `تعذرت المزامنة السحابية: ${result.error}`
+            : `Cloud sync warning: ${result.error}`
+        );
+      } else {
+        setSaveSuccess(
+          isRtl
+            ? 'تم حفظ إعدادات المنشأة بنجاح!'
+            : 'Company settings saved successfully!'
+        );
+      }
+    } catch (err: unknown) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : (isRtl ? 'حدث خطأ أثناء حفظ البيانات.' : 'Failed to save company settings.')
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleExportBackup = () => {
@@ -140,23 +226,20 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
   };
 
   const handleResetData = () => {
-    if (
-      window.confirm(
-        isRtl
-          ? 'هل أنت متأكد من حذف كافة البيانات التجريبية نهائياً والبدء بسجلات المحل الفعلية فقط؟'
-          : 'Are you sure you want to permanently remove all demo data and keep only real shop records?'
-      )
-    ) {
-      storage.purgeAllDemoData();
-      setProfile(storage.getCompany());
-      onSaved();
-      setImportStatus(
-        isRtl
-          ? 'تم حذف جميع البيانات التجريبية بنجاح! التطبيق جاهز للعمل الفعلي.'
-          : 'All demo data removed successfully! App is ready for live business.'
-      );
-      setTimeout(() => setImportStatus(null), 3500);
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
     }
+    storage.purgeAllDemoData();
+    setProfile(storage.getCompany());
+    onSaved();
+    setConfirmReset(false);
+    setImportStatus(
+      isRtl
+        ? 'تم حذف جميع البيانات التجريبية بنجاح! التطبيق جاهز للعمل الفعلي.'
+        : 'All demo data removed successfully! App is ready for live business.'
+    );
+    setTimeout(() => setImportStatus(null), 3500);
   };
 
   return (
@@ -173,15 +256,32 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
           </p>
         </div>
 
-        {saveSuccess && (
-          <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
-            <CheckCircle className="w-4 h-4" />
-            {t.savedSuccess}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {saveSuccess && (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+              <CheckCircle className="w-4 h-4 shrink-0" />
+              <span>{saveSuccess}</span>
+            </div>
+          )}
+          <button
+            type="submit"
+            form="company-settings-form"
+            disabled={isSaving}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {isSaving ? (isRtl ? 'جاري الحفظ...' : 'Saving...') : t.saveSettingsBtn}
+          </button>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      {saveError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
+          {saveError}
+        </div>
+      )}
+
+      <form id="company-settings-form" onSubmit={handleSubmit} noValidate className="space-y-6">
         {/* Basic Info & Logo */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-2.5">
@@ -231,7 +331,7 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
                 </label>
                 <input
                   type="text"
-                  required
+                  maxLength={300}
                   value={profile.nameAr}
                   onChange={(e) => handleChange('nameAr', e.target.value)}
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-300 font-bold focus:ring-2 focus:ring-blue-500"
@@ -245,7 +345,7 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
                 <input
                   type="text"
                   dir="ltr"
-                  required
+                  maxLength={300}
                   value={profile.nameEn}
                   onChange={(e) => handleChange('nameEn', e.target.value)}
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-300 font-bold focus:ring-2 focus:ring-blue-500"
@@ -271,8 +371,7 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
               </label>
               <input
                 type="text"
-                required
-                maxLength={15}
+                maxLength={30}
                 value={profile.vatNumber}
                 onChange={(e) => handleChange('vatNumber', e.target.value)}
                 placeholder="300000000000003"
@@ -289,8 +388,7 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
               </label>
               <input
                 type="text"
-                required
-                maxLength={10}
+                maxLength={30}
                 value={profile.crNumber}
                 onChange={(e) => handleChange('crNumber', e.target.value)}
                 placeholder="1010456789"
@@ -304,6 +402,7 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
               <label className="block text-xs font-semibold text-slate-700 mb-1">{t.phone}</label>
               <input
                 type="text"
+                maxLength={40}
                 value={profile.phone}
                 onChange={(e) => handleChange('phone', e.target.value)}
                 className="w-full text-xs p-2.5 rounded-lg border border-slate-300 font-mono"
@@ -324,8 +423,10 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">{t.email}</label>
               <input
-                type="email"
+                type="text"
+                inputMode="email"
                 dir="ltr"
+                maxLength={160}
                 value={profile.email}
                 onChange={(e) => handleChange('email', e.target.value)}
                 className="w-full text-xs p-2.5 rounded-lg border border-slate-300"
@@ -840,14 +941,29 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
           )}
         </div>
 
-        {/* Submit Button */}
-        <div className="flex justify-end">
+        {/* Submit Button & Inline Feedback */}
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex-1 min-w-[200px]">
+            {saveSuccess && (
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3.5 py-2 rounded-lg border border-emerald-200">
+                <CheckCircle className="w-4 h-4 shrink-0" />
+                <span>{saveSuccess}</span>
+              </div>
+            )}
+            {saveError && (
+              <div className="text-xs font-semibold text-rose-700 bg-rose-50 px-3.5 py-2 rounded-lg border border-rose-200">
+                {saveError}
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
-            className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition inline-flex items-center gap-2"
+            disabled={isSaving}
+            className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition inline-flex items-center gap-2 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            {t.saveSettingsBtn}
+            {isSaving ? (isRtl ? 'جاري الحفظ...' : 'Saving...') : t.saveSettingsBtn}
           </button>
         </div>
       </form>
@@ -957,70 +1073,51 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
         </div>
       </div>
 
-      {/* Supabase Cloud Database & Storage Section */}
-      <div className="bg-emerald-50/60 p-5 rounded-xl border border-emerald-200 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/80 pb-2.5">
+      {/* Google Cloud Firestore Database & Storage Section */}
+      <div className="bg-blue-50/70 p-5 rounded-xl border border-blue-200 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 pb-2.5">
           <div className="flex items-center gap-2">
-            <Database className="w-5 h-5 text-emerald-700" />
+            <Database className="w-5 h-5 text-blue-700" />
             <h3 className="font-extrabold text-slate-900 text-sm">
-              {isRtl ? 'قاعدة بيانات Supabase السحابية' : 'Supabase Cloud Database'}
+              {isRtl ? 'قاعدة بيانات Google Cloud Firestore' : 'Google Cloud Firestore Database'}
             </h3>
-            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+            <span className="text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300 px-2 py-0.5 rounded-full flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {isRtl ? 'المشروع متصل' : 'Connected'}
+              {auth.currentUser ? (isRtl ? 'متصل' : 'Connected') : (isRtl ? 'جاهز للربط' : 'Ready')}
             </span>
           </div>
           <span className="font-mono text-xs text-slate-600 bg-white px-2.5 py-1 rounded-md border border-slate-200">
-            Project: {DEFAULT_SUPABASE_PROJECT_ID}
+            Project: {GOOGLE_CLOUD_PROJECT_ID}
           </span>
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
           {isRtl
-            ? 'يتم حفظ جميع فواتيرك وبيانات العملاء سحابياً في حسابك على Supabase. يمكنك مزامنة جميع البيانات الحالية فوراً أو نسخ كود SQL لإنشاء الجداول في لوحة سوبابيز.'
-            : 'All your invoices and customer records are saved to your Supabase cloud project. You can trigger an instant bulk sync or copy the database schema SQL.'}
+            ? 'يتم حفظ ومزامنة جميع فواتير المبيعات والمشتريات والعملاء والموردين والمنتجات مباشرة على خوادم Google Cloud Firestore بشكل دائم وآمن دون قيود.'
+            : 'Cloud storage runs directly on Google Cloud Firestore so all sales invoices, purchase invoices, customers, suppliers, and products stay permanently backed up.'}
         </p>
 
-        {supabaseSyncStatus && (
-          <div className="p-3 bg-white border border-emerald-200 text-emerald-900 rounded-lg text-xs font-semibold flex items-center gap-2">
+        {cloudSyncStatus && (
+          <div className="p-3 bg-white border border-blue-200 text-blue-900 rounded-lg text-xs font-semibold flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{supabaseSyncStatus}</span>
+            <span>{cloudSyncStatus}</span>
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
             type="button"
-            onClick={handleSyncToSupabase}
-            disabled={isSupabaseSyncing}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
+            onClick={handleSyncToGoogleCloud}
+            disabled={isCloudSyncing}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
           >
-            <Cloud className={`w-3.5 h-3.5 ${isSupabaseSyncing ? 'animate-bounce' : ''}`} />
+            <Cloud className={`w-3.5 h-3.5 ${isCloudSyncing ? 'animate-bounce' : ''}`} />
             <span>
-              {isSupabaseSyncing
+              {isCloudSyncing
                 ? (isRtl ? 'جاري المزامنة...' : 'Syncing...')
-                : (isRtl ? 'مزامنة جميع الفواتير إلى Supabase الآن' : 'Sync All Invoices to Supabase')}
+                : (isRtl ? 'حفظ ومزامنة جميع البيانات إلى Google Cloud' : 'Sync All Data to Google Cloud')}
             </span>
           </button>
-
-          <button
-            type="button"
-            onClick={handleCopySql}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 shadow-2xs transition"
-          >
-            {isSqlCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{isSqlCopied ? (isRtl ? 'تم نسخ كود الـ SQL!' : 'SQL Copied!') : (isRtl ? 'نسخ كود الـ SQL (إنشاء الجداول)' : 'Copy SQL Schema')}</span>
-          </button>
-
-          <a
-            href={`https://supabase.com/dashboard/project/${DEFAULT_SUPABASE_PROJECT_ID}/sql/new`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 shadow-2xs transition"
-          >
-            <span>{isRtl ? 'لوحة Supabase SQL Editor' : 'Open Supabase SQL Editor'}</span>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-          </a>
         </div>
       </div>
 
@@ -1060,16 +1157,36 @@ export const CompanySettings: React.FC<CompanySettingsProps> = ({ onSaved, lang 
             />
           </label>
 
-          <button
-            type="button"
-            onClick={handleResetData}
-            className={`px-3.5 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-              isRtl ? 'mr-auto' : 'ml-auto'
-            }`}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            {t.resetSamplesBtn}
-          </button>
+          <div className={`flex items-center gap-2 ${isRtl ? 'mr-auto' : 'ml-auto'}`}>
+            {confirmReset ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleResetData}
+                  className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {isRtl ? 'تأكيد الحذف النهائي' : 'Confirm Purge'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-3 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold transition"
+                >
+                  {isRtl ? 'إلغاء' : 'Cancel'}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleResetData}
+                className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {t.resetSamplesBtn}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

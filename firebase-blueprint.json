@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Shop and company VAT/CR settings synced to Google Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nameAr": { "type": "string", "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "vatNumber": { "type": "string", "maxLength": 30 },
+        "crNumber": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "buildingNo": { "type": "string", "maxLength": 40 },
+        "streetAr": { "type": "string", "maxLength": 200 },
+        "streetEn": { "type": "string", "maxLength": 200 },
+        "districtAr": { "type": "string", "maxLength": 200 },
+        "districtEn": { "type": "string", "maxLength": 200 },
+        "cityAr": { "type": "string", "maxLength": 120 },
+        "cityEn": { "type": "string", "maxLength": 120 },
+        "postalCode": { "type": "string", "maxLength": 30 },
+        "countryAr": { "type": "string", "maxLength": 120 },
+        "countryEn": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 400000 },
+        "bankName": { "type": "string", "maxLength": 200 },
+        "bankIban": { "type": "string", "maxLength": 80 },
+        "footerNotesAr": { "type": "string", "maxLength": 1000 },
+        "footerNotesEn": { "type": "string", "maxLength": 1000 },
+        "defaultVatRate": { "type": "number" },
+        "defaultPricingMode": { "type": "string", "enum": ["INCLUSIVE", "EXCLUSIVE"] },
+        "invoicePrefix": { "type": "string", "maxLength": 40 },
+        "whatsappBusinessName": { "type": "string", "maxLength": 200 },
+        "whatsappPhoneNumberId": { "type": "string", "maxLength": 100 },
+        "whatsappAccessToken": { "type": "string", "maxLength": 1000 },
+        "whatsappNoReplyMessage": { "type": "string", "maxLength": 1000 },
+        "hidePhoneOnInvoice": { "type": "boolean" },
+        "enableInvoiceWatermark": { "type": "boolean" },
+        "watermarkType": { "type": "string", "enum": ["AUTO", "PAID", "DRAFT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "nameAr", "nameEn", "vatNumber", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Shop customer record with contact and tax details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nameAr": { "type": "string", "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "vatNumber": { "type": "string", "maxLength": 30 },
+        "crNumber": { "type": "string", "maxLength": 30 },
+        "addressAr": { "type": "string", "maxLength": 400 },
+        "addressEn": { "type": "string", "maxLength": 400 },
+        "cityAr": { "type": "string", "maxLength": 120 },
+        "cityEn": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "nameAr", "phone", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Paint factory or supplier ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nameAr": { "type": "string", "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "companyNameAr": { "type": "string", "maxLength": 300 },
+        "companyNameEn": { "type": "string", "maxLength": 300 },
+        "contactPerson": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "vatNumber": { "type": "string", "maxLength": 30 },
+        "crNumber": { "type": "string", "maxLength": 30 },
+        "addressAr": { "type": "string", "maxLength": 400 },
+        "addressEn": { "type": "string", "maxLength": 400 },
+        "cityAr": { "type": "string", "maxLength": 120 },
+        "cityEn": { "type": "string", "maxLength": 120 },
+        "openingBalance": { "type": "number" },
+        "totalPurchases": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "nameAr", "phone", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Paint catalog item or hardware SKU.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 80 },
+        "nameAr": { "type": "string", "maxLength": 300 },
+        "nameEn": { "type": "string", "maxLength": 300 },
+        "unitPrice": { "type": "number" },
+        "unitAr": { "type": "string", "maxLength": 60 },
+        "unitEn": { "type": "string", "maxLength": 60 },
+        "vatRate": { "type": "number" },
+        "category": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "code", "nameAr", "unitPrice", "vatRate", "createdAt", "updatedAt"]
+    },
+    "SalesInvoice": {
+      "title": "SalesInvoice",
+      "description": "ZATCA-compliant B2B/B2C tax sales invoice.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 80 },
+        "issueDate": { "type": "string", "maxLength": 30 },
+        "issueTime": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["DRAFT", "FINALIZED", "CANCELLED"] },
+        "pricingMode": { "type": "string", "enum": ["INCLUSIVE", "EXCLUSIVE"] },
+        "company": { "type": "object" },
+        "customer": { "type": "object" },
+        "deliveryAddressAr": { "type": "string", "maxLength": 400 },
+        "deliveryAddressEn": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array" },
+        "subtotalBeforeVat": { "type": "number" },
+        "totalDiscount": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "totalVat": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD", "BANK_TRANSFER", "CREDIT", "OTHER"] },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "UNPAID", "PARTIALLY_PAID"] },
+        "amountPaid": { "type": "number" },
+        "notesAr": { "type": "string", "maxLength": 2000 },
+        "notesEn": { "type": "string", "maxLength": 2000 },
+        "termsAr": { "type": "string", "maxLength": 2000 },
+        "termsEn": { "type": "string", "maxLength": 2000 },
+        "zatcaQrBase64": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "invoiceNumber", "issueDate", "status", "pricingMode", "items", "grandTotal", "createdAt", "updatedAt"]
+    },
+    "PurchaseInvoice": {
+      "title": "PurchaseInvoice",
+      "description": "Supplier purchase invoice with 15% input VAT and payment ledger.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 80 },
+        "supplierInvoiceNumber": { "type": "string", "maxLength": 80 },
+        "purchaseOrderNumber": { "type": "string", "maxLength": 80 },
+        "issueDate": { "type": "string", "maxLength": 30 },
+        "issueTime": { "type": "string", "maxLength": 30 },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["DRAFT", "FINALIZED", "CANCELLED"] },
+        "pricingMode": { "type": "string", "enum": ["INCLUSIVE", "EXCLUSIVE"] },
+        "supplier": { "type": "object" },
+        "items": { "type": "array" },
+        "subtotalBeforeVat": { "type": "number" },
+        "totalDiscount": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "totalVat": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD", "BANK_TRANSFER", "CREDIT", "OTHER"] },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "UNPAID", "PARTIALLY_PAID"] },
+        "amountPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "payments": { "type": "array" },
+        "notesAr": { "type": "string", "maxLength": 2000 },
+        "notesEn": { "type": "string", "maxLength": 2000 },
+        "internalReference": { "type": "string", "maxLength": 200 },
+        "cancellationReason": { "type": "string", "maxLength": 500 },
+        "cancelledAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "invoiceNumber", "issueDate", "status", "pricingMode", "items", "grandTotal", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/company/{companyId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "User-owned company profile settings."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "User-owned customer directory."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "User-owned supplier ledger."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "User-owned paint and material catalog."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/SalesInvoice" },
+      "description": "User-owned sales invoices."
+    },
+    "/users/{userId}/purchaseInvoices/{purchaseInvoiceId}": {
+      "schema": { "$ref": "#/entities/PurchaseInvoice" },
+      "description": "User-owned supplier purchase invoices."
+    }
+  }
+}

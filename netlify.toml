@@ -4,8 +4,6 @@
 
 [build.environment]
   NODE_VERSION = "20"
-  VITE_SUPABASE_URL = "https://kvmlpimudqjzljumnstw.supabase.co"
-  VITE_SUPABASE_ANON_KEY = "sb_publishable_Kidm5sgUt3YdIEn6yCdxSw_0jtSEkxi"
 
 [[redirects]]
   from = "/*"

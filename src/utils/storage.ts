@@ -12,7 +12,19 @@ import {
   PurchaseDashboardMetrics,
   PurchasePaymentEntry,
 } from '../types';
-import { saveInvoiceToSupabase, deleteInvoiceFromSupabase } from './supabaseClient';
+import {
+  syncCompanyToGoogleCloud,
+  syncCustomerToGoogleCloud,
+  deleteCustomerFromGoogleCloud,
+  syncProductToGoogleCloud,
+  deleteProductFromGoogleCloud,
+  syncInvoiceToGoogleCloud,
+  deleteInvoiceFromGoogleCloud,
+  syncSupplierToGoogleCloud,
+  deleteSupplierFromGoogleCloud,
+  syncPurchaseInvoiceToGoogleCloud,
+  deletePurchaseInvoiceFromGoogleCloud,
+} from './googleCloudSync';
 
 const STORAGE_KEYS = {
   COMPANY: 'saudi_invoice_company_profile',
@@ -354,9 +366,14 @@ const DEMO_PURCHASE_INVOICE_IDS = new Set(['pinv_1001', 'pinv_1002', 'pinv_1003'
 export const isDemoInvoice = (inv: Invoice): boolean => {
   if (!inv) return false;
   if (DEMO_INVOICE_IDS.has(inv.id)) return true;
-  if (inv.invoiceNumber === 'INV-2026-0001' || inv.invoiceNumber === 'INV-2026-0002' || inv.invoiceNumber?.includes('TEST')) return true;
-  if (inv.id?.startsWith('demo_') || inv.id?.includes('test')) return true;
+  if (inv.id?.startsWith('demo_')) return true;
   if (inv.customer?.nameAr?.includes('البناء الحديث') || inv.customer?.nameAr?.includes('أفق التقنية')) return true;
+  if (
+    (inv.invoiceNumber === 'INV-2026-0001' || inv.invoiceNumber === 'INV-2026-0002') &&
+    (!inv.customer || isDemoCustomer(inv.customer))
+  ) {
+    return true;
+  }
   return false;
 };
 
@@ -500,7 +517,7 @@ class AppStorage {
         localStorage.setItem(STORAGE_KEYS.PURCHASE_INVOICES, JSON.stringify([]));
       }
 
-      // 6. Company Profile: Ensure verified branding "مركز المالك للدهانات"
+      // 6. Company Profile: Ensure verified branding only if uninitialized or still holding legacy placeholder
       const rawCompany = localStorage.getItem(STORAGE_KEYS.COMPANY);
       if (rawCompany) {
         try {
@@ -512,9 +529,11 @@ class AppStorage {
           ) {
             parsed.nameAr = 'مركز المالك للدهانات';
             parsed.nameEn = 'Markaz Al Malki Paint';
-            parsed.phone = '00966581409304';
+            if (!parsed.phone || parsed.phone === '+966 50 123 4567') {
+              parsed.phone = '00966581409304';
+            }
             localStorage.setItem(STORAGE_KEYS.COMPANY, JSON.stringify(parsed));
-          } else if (!parsed.phone || parsed.phone === '+966 50 123 4567') {
+          } else if (parsed.phone === '+966 50 123 4567') {
             parsed.phone = '00966581409304';
             localStorage.setItem(STORAGE_KEYS.COMPANY, JSON.stringify(parsed));
           }
@@ -536,28 +555,125 @@ class AppStorage {
     this.purgeAllDemoData();
   }
 
+  private compactCachedInvoiceLogos(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.INVOICES);
+      if (!raw) return;
+      const parsed: Invoice[] = JSON.parse(raw);
+      const compacted = parsed.map((inv) =>
+        inv.company?.logoUrl && inv.company.logoUrl.length > 50000
+          ? { ...inv, company: { ...inv.company, logoUrl: '' } }
+          : inv
+      );
+      localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(compacted));
+    } catch {
+      // Ignore compaction errors
+    }
+  }
+
   // Company Profile
   getCompany(): CompanyProfile {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.COMPANY);
       if (data) {
-        const parsed = JSON.parse(data);
-        if (parsed.nameAr === 'شركة الجزيرة للدهانات والحلول الإنشائية') {
-          parsed.nameAr = 'مركز الملك للدهانات';
-          parsed.nameEn = 'King Paints Center';
-          this.saveCompany(parsed);
-        }
-        return parsed;
+        return JSON.parse(data) as CompanyProfile;
       }
     } catch (e) {
       console.warn('Storage error:', e);
     }
-    this.saveCompany(DEFAULT_COMPANY);
+    this.saveCompany(DEFAULT_COMPANY, { skipCloudSync: true });
     return DEFAULT_COMPANY;
   }
 
-  saveCompany(company: CompanyProfile): void {
-    localStorage.setItem(STORAGE_KEYS.COMPANY, JSON.stringify(company));
+  private persistCompanyLocally(
+    company: CompanyProfile,
+    preserveTimestamp = false
+  ): CompanyProfile {
+    const normalized: CompanyProfile = {
+      ...company,
+      id: company.id || DEFAULT_COMPANY.id,
+      updatedAt: preserveTimestamp && company.updatedAt ? company.updatedAt : new Date().toISOString(),
+    };
+    const serialized = JSON.stringify(normalized);
+    try {
+      localStorage.setItem(STORAGE_KEYS.COMPANY, serialized);
+    } catch {
+      // Free space from oversized inline logos inside cached invoices, then retry
+      this.compactCachedInvoiceLogos();
+      localStorage.setItem(STORAGE_KEYS.COMPANY, serialized);
+    }
+    return normalized;
+  }
+
+  private propagateCompanyToInvoices(company: CompanyProfile, syncToCloud: boolean): void {
+    try {
+      const list = this.getInvoices();
+      if (list.length === 0) return;
+
+      const lightweightCompany: CompanyProfile = {
+        ...company,
+        logoUrl: company.logoUrl && company.logoUrl.length <= 150000 ? company.logoUrl : '',
+      };
+
+      const nowIso = new Date().toISOString();
+      const updatedList = list.map((inv) => ({
+        ...inv,
+        company: lightweightCompany,
+        updatedAt: nowIso,
+      }));
+
+      this.saveInvoices(updatedList);
+
+      if (typeof fetch !== 'undefined') {
+        fetch('/api/invoices/bulk-publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invoices: updatedList }),
+        }).catch(() => {});
+      }
+
+      if (syncToCloud) {
+        Promise.allSettled(updatedList.map((inv) => syncInvoiceToGoogleCloud(inv))).catch(() => {});
+      }
+    } catch (e) {
+      console.warn('Could not propagate company address to invoices:', e);
+    }
+  }
+
+  saveCompany(
+    company: CompanyProfile,
+    options?: { skipCloudSync?: boolean; preserveTimestamp?: boolean }
+  ): void {
+    const saved = this.persistCompanyLocally(company, options?.preserveTimestamp);
+    if (!options?.skipCloudSync) {
+      this.propagateCompanyToInvoices(saved, true);
+      syncCompanyToGoogleCloud(saved).catch(() => {});
+    }
+  }
+
+  async saveCompanyWithSync(
+    company: CompanyProfile
+  ): Promise<{ savedLocally: boolean; syncedToCloud: boolean; skippedCloud?: boolean; error?: string; company: CompanyProfile }> {
+    const saved = this.persistCompanyLocally(company, false);
+    this.propagateCompanyToInvoices(saved, false);
+    try {
+      const cloudRes = await syncCompanyToGoogleCloud(saved);
+      if (cloudRes.skipped) {
+        return { savedLocally: true, syncedToCloud: false, skippedCloud: true, company: saved };
+      }
+      if (cloudRes.success) {
+        const list = this.getInvoices();
+        Promise.allSettled(list.map((inv) => syncInvoiceToGoogleCloud(inv))).catch(() => {});
+      }
+      return { savedLocally: true, syncedToCloud: cloudRes.success, error: cloudRes.error, company: saved };
+    } catch (err: unknown) {
+      return {
+        savedLocally: true,
+        syncedToCloud: false,
+        error: err instanceof Error ? err.message : String(err),
+        company: saved,
+      };
+    }
   }
 
   updateCompanyProfile(partial: Partial<CompanyProfile>): CompanyProfile {
@@ -595,6 +711,7 @@ class AppStorage {
     };
     list.unshift(newCust);
     this.saveCustomers(list);
+    syncCustomerToGoogleCloud(newCust).catch(() => {});
     return newCust;
   }
 
@@ -604,6 +721,7 @@ class AppStorage {
     if (idx === -1) return null;
     list[idx] = { ...list[idx], ...updates };
     this.saveCustomers(list);
+    syncCustomerToGoogleCloud(list[idx]).catch(() => {});
     return list[idx];
   }
 
@@ -612,6 +730,7 @@ class AppStorage {
     const filtered = list.filter((c) => c.id !== id);
     if (filtered.length !== list.length) {
       this.saveCustomers(filtered);
+      deleteCustomerFromGoogleCloud(id).catch(() => {});
       return true;
     }
     return false;
@@ -649,6 +768,7 @@ class AppStorage {
     };
     list.unshift(newProd);
     this.saveProducts(list);
+    syncProductToGoogleCloud(newProd).catch(() => {});
     return newProd;
   }
 
@@ -658,6 +778,7 @@ class AppStorage {
     if (idx === -1) return null;
     list[idx] = { ...list[idx], ...updates };
     this.saveProducts(list);
+    syncProductToGoogleCloud(list[idx]).catch(() => {});
     return list[idx];
   }
 
@@ -666,6 +787,7 @@ class AppStorage {
     const filtered = list.filter((p) => p.id !== id);
     if (filtered.length !== list.length) {
       this.saveProducts(filtered);
+      deleteProductFromGoogleCloud(id).catch(() => {});
       return true;
     }
     return false;
@@ -687,7 +809,16 @@ class AppStorage {
   }
 
   saveInvoices(invoices: Invoice[]): void {
-    localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(invoices));
+    try {
+      localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(invoices));
+    } catch {
+      const compacted = invoices.map((inv) =>
+        inv.company?.logoUrl && inv.company.logoUrl.length > 50000
+          ? { ...inv, company: { ...inv.company, logoUrl: '' } }
+          : inv
+      );
+      localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(compacted));
+    }
   }
 
   getNextInvoiceNumber(prefix: string = 'INV-2026-'): string {
@@ -718,8 +849,8 @@ class AppStorage {
     }
     this.saveInvoices(list);
 
-    // Asynchronously save to Supabase cloud database
-    saveInvoiceToSupabase(updatedInv).catch(() => {});
+    // Asynchronously save to Google Cloud Firestore database
+    syncInvoiceToGoogleCloud(updatedInv).catch(() => {});
 
     // Asynchronously sync to local server cache so customer links are immediately accessible
     if (typeof fetch !== 'undefined') {
@@ -738,7 +869,7 @@ class AppStorage {
     const filtered = list.filter((i) => i.id !== id);
     if (filtered.length !== list.length) {
       this.saveInvoices(filtered);
-      deleteInvoiceFromSupabase(id).catch(() => {});
+      deleteInvoiceFromGoogleCloud(id).catch(() => {});
       return true;
     }
     return false;
@@ -760,7 +891,7 @@ class AppStorage {
     inv.updatedAt = new Date().toISOString();
     list[idx] = inv;
     this.saveInvoices(list);
-    saveInvoiceToSupabase(inv).catch(() => {});
+    syncInvoiceToGoogleCloud(inv).catch(() => {});
     return inv;
   }
 
@@ -802,6 +933,7 @@ class AppStorage {
       list.unshift(updated);
     }
     this.saveSuppliers(list);
+    syncSupplierToGoogleCloud(updated).catch(() => {});
     return updated;
   }
 
@@ -816,6 +948,7 @@ class AppStorage {
     };
     list[idx] = updated;
     this.saveSuppliers(list);
+    syncSupplierToGoogleCloud(updated).catch(() => {});
     return updated;
   }
 
@@ -824,6 +957,7 @@ class AppStorage {
     const filtered = list.filter((s) => s.id !== id);
     if (filtered.length !== list.length) {
       this.saveSuppliers(filtered);
+      deleteSupplierFromGoogleCloud(id).catch(() => {});
       return true;
     }
     return false;
@@ -939,6 +1073,7 @@ class AppStorage {
       list.unshift(updated);
     }
     this.savePurchaseInvoices(list);
+    syncPurchaseInvoiceToGoogleCloud(updated).catch(() => {});
     return updated;
   }
 
@@ -947,6 +1082,7 @@ class AppStorage {
     const filtered = list.filter((i) => i.id !== id);
     if (filtered.length !== list.length) {
       this.savePurchaseInvoices(filtered);
+      deletePurchaseInvoiceFromGoogleCloud(id).catch(() => {});
       return true;
     }
     return false;
@@ -963,6 +1099,7 @@ class AppStorage {
     inv.updatedAt = new Date().toISOString();
     list[idx] = inv;
     this.savePurchaseInvoices(list);
+    syncPurchaseInvoiceToGoogleCloud(inv).catch(() => {});
     return inv;
   }
 
@@ -1018,6 +1155,7 @@ class AppStorage {
     inv.updatedAt = new Date().toISOString();
     list[idx] = inv;
     this.savePurchaseInvoices(list);
+    syncPurchaseInvoiceToGoogleCloud(inv).catch(() => {});
     return inv;
   }
 

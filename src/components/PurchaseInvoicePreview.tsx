@@ -417,7 +417,16 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
                     {company.nameEn || 'MARKAZ AL MALKI PAINT'}
                   </h2>
                   <p className="text-[11px] text-slate-500 max-w-sm">
-                    {company.streetAr} - {company.cityAr} - {company.countryAr}
+                    {[
+                      company.buildingNo ? `مبنى ${company.buildingNo}` : '',
+                      company.streetAr || company.streetEn,
+                      company.districtAr || company.districtEn,
+                      company.cityAr || company.cityEn,
+                      company.postalCode,
+                      company.countryAr || company.countryEn,
+                    ]
+                      .filter(Boolean)
+                      .join(' - ')}
                   </p>
                   <div className="pt-1 text-[11px] text-slate-700 flex flex-wrap gap-x-4 font-medium">
                     <span>

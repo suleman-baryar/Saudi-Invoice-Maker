@@ -120,6 +120,7 @@ export const CustomerInvoiceView: React.FC<CustomerInvoiceViewProps> = ({
             showToolbar={false}
             showZoomBar={true}
             defaultZoomMode="fit"
+            useLiveCompanyProfile={false}
             containerId="customer-view-printable-container"
           />
         </div>

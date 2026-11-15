@@ -58,6 +58,12 @@ async function startServer() {
     }
   }
 
+  // Endpoint to list all persisted invoices on server (prevents data loss on migration)
+  app.get('/api/invoices', (_req, res) => {
+    const unique = Array.from(new Set(Array.from(publishedInvoices.values())));
+    return res.json({ success: true, invoices: unique });
+  });
+
   // Endpoint to fetch invoice by invoice number or id (for external customers)
   app.get('/api/invoices/:id', (req, res) => {
     const key = req.params.id;

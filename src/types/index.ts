@@ -39,6 +39,8 @@ export interface CompanyProfile {
   hidePhoneOnInvoice?: boolean;
   enableInvoiceWatermark?: boolean;
   watermarkType?: 'AUTO' | 'PAID' | 'DRAFT';
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type WatermarkType = 'AUTO' | 'PAID' | 'DRAFT';

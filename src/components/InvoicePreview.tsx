@@ -37,6 +37,7 @@ interface InvoicePreviewProps {
   onPrint?: () => void;
   containerId?: string;
   defaultZoomMode?: 'fit' | 'actual' | 'custom';
+  useLiveCompanyProfile?: boolean;
 }
 
 export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
@@ -49,6 +50,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
   onPrint,
   containerId = 'printable-invoice-container',
   defaultZoomMode = 'fit',
+  useLiveCompanyProfile = true,
 }) => {
   const [isZatcaModalOpen, setIsZatcaModalOpen] = useState(false);
   const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
@@ -66,27 +68,71 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
 
   const t = translations[lang].preview;
   const isRtl = lang === 'ar';
-  const { company, customer, items } = invoice;
+  const { company: snapshotCompany, customer, items } = invoice;
 
-  // Resolve effective company watermark settings
+  // Always reflect updated Company Settings in the owner portal, while allowing external customer links to rely on the invoice's own snapshot
   const currentCompany = storage.getCompany();
-  const effectiveCompany = {
-    ...currentCompany,
-    ...(company || {}),
-    enableInvoiceWatermark:
-      currentCompany.enableInvoiceWatermark ??
-      company?.enableInvoiceWatermark ??
-      true,
-    watermarkType:
-      currentCompany.watermarkType ||
-      company?.watermarkType ||
-      'AUTO',
-  };
+  const company = useLiveCompanyProfile
+    ? {
+        ...(snapshotCompany || {}),
+        ...currentCompany,
+        logoUrl: currentCompany.logoUrl || snapshotCompany?.logoUrl || '',
+        enableInvoiceWatermark:
+          currentCompany.enableInvoiceWatermark ??
+          snapshotCompany?.enableInvoiceWatermark ??
+          true,
+        watermarkType:
+          currentCompany.watermarkType ||
+          snapshotCompany?.watermarkType ||
+          'AUTO',
+      }
+    : {
+        ...currentCompany,
+        ...(snapshotCompany || {}),
+        enableInvoiceWatermark:
+          snapshotCompany?.enableInvoiceWatermark ??
+          currentCompany.enableInvoiceWatermark ??
+          true,
+        watermarkType:
+          snapshotCompany?.watermarkType ||
+          currentCompany.watermarkType ||
+          'AUTO',
+      };
+
+  const englishAddressLine1 = [
+    company.buildingNo,
+    company.streetEn || company.streetAr,
+    company.districtEn || company.districtAr,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const englishAddressLine2 = [
+    company.cityEn || company.cityAr,
+    company.postalCode,
+    company.countryEn || company.countryAr,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const arabicAddressLine1 = [
+    company.buildingNo ? `مبنى ${company.buildingNo}` : '',
+    company.streetAr || company.streetEn,
+    company.districtAr || company.districtEn,
+  ]
+    .filter(Boolean)
+    .join('، ');
+  const arabicAddressLine2 = [
+    company.cityAr || company.cityEn,
+    company.postalCode,
+    company.countryAr || company.countryEn,
+  ]
+    .filter(Boolean)
+    .join('، ');
 
   const [watermarkOverride, setWatermarkOverride] = useState<boolean | null>(null);
   const isWatermarkActive =
-    watermarkOverride !== null ? watermarkOverride : !!effectiveCompany.enableInvoiceWatermark;
-  const activeWatermarkType = effectiveCompany.watermarkType || 'AUTO';
+    watermarkOverride !== null ? watermarkOverride : !!company.enableInvoiceWatermark;
+  const activeWatermarkType = company.watermarkType || 'AUTO';
 
   const getWatermarkDetails = () => {
     if (!isWatermarkActive) {
@@ -609,10 +655,14 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
               {/* Left Column: English Details */}
               <div className="col-span-4 text-left text-xs leading-normal text-slate-700" dir="ltr">
                 <h2 className="font-black text-sm sm:text-base text-slate-900 uppercase">
-                  {company.nameEn || 'King Paints Center'}
+                  {company.nameEn || 'Markaz Al Malki Paint'}
                 </h2>
-                <p className="mt-0.5 text-slate-600 font-medium">{company.streetEn}, {company.districtEn}</p>
-                <p className="text-slate-600 font-medium">{company.cityEn}, {company.countryEn}</p>
+                {englishAddressLine1 && (
+                  <p className="mt-0.5 text-slate-600 font-medium">{englishAddressLine1}</p>
+                )}
+                {englishAddressLine2 && (
+                  <p className="text-slate-600 font-medium">{englishAddressLine2}</p>
+                )}
                 <div className="mt-1 font-mono text-[11px] space-y-0.5">
                   <p><span className="text-slate-500 font-sans">CR No:</span> <strong className="font-mono text-slate-900">{company.crNumber}</strong></p>
                   <p><span className="text-slate-500 font-sans">VAT No:</span> <strong className="font-mono text-blue-900">{company.vatNumber}</strong></p>
@@ -656,10 +706,14 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
                   lang="ar"
                   style={{ letterSpacing: 0, wordSpacing: 'normal' }}
                 >
-                  {company.nameAr || 'مركز الملك للدهانات'}
+                  {company.nameAr || 'مركز المالك للدهانات'}
                 </h2>
-                <p className="mt-0.5 text-slate-600 font-medium">{company.streetAr}، {company.districtAr}</p>
-                <p className="text-slate-600 font-medium">{company.cityAr}، {company.countryAr}</p>
+                {arabicAddressLine1 && (
+                  <p className="mt-0.5 text-slate-600 font-medium">{arabicAddressLine1}</p>
+                )}
+                {arabicAddressLine2 && (
+                  <p className="text-slate-600 font-medium">{arabicAddressLine2}</p>
+                )}
                 <div className="mt-1 font-mono text-[11px] space-y-0.5">
                   <p><span className="text-slate-500 font-sans">سجل تجاري:</span> <strong className="font-mono text-slate-900">{company.crNumber}</strong></p>
                   <p><span className="text-slate-500 font-sans">الرقم الضريبي:</span> <strong className="font-mono text-blue-900">{company.vatNumber}</strong></p>

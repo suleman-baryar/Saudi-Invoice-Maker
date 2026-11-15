@@ -145,7 +145,7 @@
 
     <div class="highlight-box">
       <strong>ملخص الخصوصية السريع:</strong>
-      نحن في <strong>مركز المالك للدهانات</strong> نحترم خصوصيتك احتراماً تاماً. التطبيق مصمم للعمل كنظام إدارة مبيعات وفواتير؛ ويتم حفظ بيانات الفواتير والعملاء محلياً على جهاز المستخدم (Local Device Storage) أو في قاعدة بياناتك السحابية الخاصة (Supabase) بشكل آمن ومشفر. لا نقوم ببيع أو مشاركة بياناتك مع أي طرف ثالث لأغراض إعلانية إطلاقاً.
+      نحن في <strong>مركز المالك للدهانات</strong> نحترم خصوصيتك احتراماً تاماً. التطبيق مصمم للعمل كنظام إدارة مبيعات وفواتير؛ ويتم حفظ بيانات الفواتير والعملاء محلياً على جهاز المستخدم (Local Device Storage) أو في قاعدة بياناتك السحابية الخاصة على Google Cloud Firestore بشكل آمن ومشفر. لا نقوم ببيع أو مشاركة بياناتك مع أي طرف ثالث لأغراض إعلانية إطلاقاً.
     </div>
 
     <h2>1. المعلومات التي يتم جمعها</h2>
@@ -158,7 +158,7 @@
 
     <h2>2. كيفية تخزين وحماية البيانات</h2>
     <p>
-      تظل كافة البيانات التشغيلية مخزنة بشكل آمن داخل متصفح جهازك أو هاتفك الذكي عبر تقنيات التخزين المحلي (LocalStorage / IndexedDB). في حال تفعيل المزامنة السحابية عبر Supabase، يتم إرسال البيانات عبر بروتوكولات آمنة ومشفرة (HTTPS / TLS 1.3).
+      تظل كافة البيانات التشغيلية مخزنة بشكل آمن داخل متصفح جهازك أو هاتفك الذكي عبر تقنيات التخزين المحلي (LocalStorage / IndexedDB). في حال تفعيل المزامنة السحابية عبر Google Cloud Firestore، يتم إرسال البيانات عبر بروتوكولات آمنة ومشفرة (HTTPS / TLS 1.3) مع حماية كاملة لكل مستخدم.
     </p>
 
     <h2>3. مشاركة الفواتير (واتساب والرسائل النصية)</h2>
@@ -211,7 +211,7 @@
 
       <h2>2. Data Storage & Security</h2>
       <p>
-        Data is stored locally using standard secure browser storage. Optional cloud synchronization utilizes Supabase with TLS 1.3 encryption and Row Level Security (RLS).
+        Data is stored locally using standard secure browser storage. Optional cloud synchronization utilizes Google Cloud Firestore with TLS 1.3 encryption and authenticated user access rules.
       </p>
 
       <h2>3. Device Permissions</h2>

@@ -38,7 +38,8 @@ interface DashboardProps {
   onViewInvoice: (invoice: Invoice) => void;
   onEditInvoice: (invoice: Invoice) => void;
   onOpenVatTests: () => void;
-  onOpenSupabase?: () => void;
+  onOpenGoogleCloud?: () => void;
+  isCloudConnected?: boolean;
   lang: Language;
   onPrintInvoice?: (invoice: Invoice) => void;
   // Purchase Invoice Quick Actions
@@ -49,6 +50,7 @@ interface DashboardProps {
   onOpenInstallModal?: () => void;
   onOpenPlayStoreModal?: () => void;
   onDeleteInvoice?: (invoice: Invoice) => void;
+  onOpenSalesHistory?: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -57,7 +59,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onViewInvoice,
   onEditInvoice,
   onOpenVatTests,
-  onOpenSupabase,
+  onOpenGoogleCloud,
+  isCloudConnected = false,
   lang,
   onPrintInvoice,
   onNewPurchaseInvoice,
@@ -67,6 +70,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenInstallModal,
   onOpenPlayStoreModal,
   onDeleteInvoice,
+  onOpenSalesHistory,
 }) => {
   const [dashboardTab, setDashboardTab] = useState<'PURCHASES' | 'SALES' | 'OVERVIEW'>('PURCHASES');
   const [searchTerm, setSearchTerm] = useState('');
@@ -82,14 +86,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const purchaseMetrics = storage.getPurchaseMetrics();
   const suppliers = storage.getSuppliers();
 
-  // Filter sales invoices
-  const filteredInvoices = invoices.filter((inv) => {
-    const term = searchTerm.toLowerCase();
+  // Filter sales invoices (strictly null-safe)
+  const filteredInvoices = (invoices || []).filter((inv) => {
+    if (!inv) return false;
+    const term = searchTerm.toLowerCase().trim();
     const matchesSearch =
-      inv.invoiceNumber.toLowerCase().includes(term) ||
-      inv.customer.nameAr.toLowerCase().includes(term) ||
-      (inv.customer.nameEn && inv.customer.nameEn.toLowerCase().includes(term)) ||
-      (inv.customer.phone && inv.customer.phone.includes(term));
+      !term ||
+      (inv.invoiceNumber || '').toLowerCase().includes(term) ||
+      (inv.customer?.nameAr || '').toLowerCase().includes(term) ||
+      (inv.customer?.nameEn || '').toLowerCase().includes(term) ||
+      (inv.customer?.phone || '').includes(term);
 
     if (!matchesSearch) return false;
 
@@ -115,13 +121,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
   });
 
   // Filter purchase invoices
-  const filteredPurchaseInvoices = purchaseInvoices.filter((inv) => {
-    const term = searchTerm.toLowerCase();
+  const filteredPurchaseInvoices = (purchaseInvoices || []).filter((inv) => {
+    if (!inv) return false;
+    const term = searchTerm.toLowerCase().trim();
     const matchesSearch =
-      inv.invoiceNumber.toLowerCase().includes(term) ||
-      (inv.supplierInvoiceNumber && inv.supplierInvoiceNumber.toLowerCase().includes(term)) ||
-      inv.supplier.nameAr.toLowerCase().includes(term) ||
-      (inv.supplier.nameEn && inv.supplier.nameEn.toLowerCase().includes(term));
+      !term ||
+      (inv.invoiceNumber || '').toLowerCase().includes(term) ||
+      (inv.supplierInvoiceNumber || '').toLowerCase().includes(term) ||
+      (inv.supplier?.nameAr || '').toLowerCase().includes(term) ||
+      (inv.supplier?.nameEn || '').toLowerCase().includes(term);
 
     if (!matchesSearch) return false;
 
@@ -222,14 +230,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </button>
           )}
 
-          {onOpenSupabase && (
+          {onOpenGoogleCloud && (
             <button
               type="button"
-              onClick={onOpenSupabase}
-              className="px-3.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 border border-emerald-400/30"
+              onClick={onOpenGoogleCloud}
+              className="px-3.5 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-900 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 border border-blue-400/30"
             >
-              <Database className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{isRtl ? 'سوبابيز' : 'Supabase'}</span>
+              <Database className="w-3.5 h-3.5 text-blue-600" />
+              <span>{isRtl ? 'جوجل كلاود' : 'Google Cloud'}</span>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isCloudConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
             </button>
           )}
 
@@ -615,11 +628,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* Recent Sales Invoices Table */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-sm">{t.recentInvoices}</h3>
-              <span className="text-xs text-slate-400">
-                {t.totalShown}: {filteredInvoices.length}
-              </span>
+            <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-slate-900 text-sm">{t.recentInvoices}</h3>
+                <span className="text-xs text-slate-400">
+                  ({t.totalShown}: {filteredInvoices.length})
+                </span>
+              </div>
+              {onOpenSalesHistory && (
+                <button
+                  type="button"
+                  onClick={onOpenSalesHistory}
+                  className="px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition inline-flex items-center gap-1"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{isRtl ? 'عرض سجل المبيعات بالكامل' : 'View Full Sales History'}</span>
+                </button>
+              )}
             </div>
 
             {filteredInvoices.length === 0 ? (
@@ -644,10 +669,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {filteredInvoices.slice(0, 10).map((inv) => (
                       <tr key={inv.id} className="hover:bg-slate-50/80 transition">
-                        <td className="p-3 font-mono font-bold text-slate-900">{inv.invoiceNumber}</td>
-                        <td className="p-3 font-mono text-slate-600">{inv.issueDate}</td>
+                        <td className="p-3 font-mono font-bold text-slate-900">{inv.invoiceNumber || inv.id}</td>
+                        <td className="p-3 font-mono text-slate-600">{inv.issueDate || '-'}</td>
                         <td className="p-3 font-medium text-slate-900">
-                          {isRtl ? inv.customer.nameAr : (inv.customer.nameEn || inv.customer.nameAr)}
+                          {isRtl
+                            ? inv.customer?.nameAr || inv.customer?.nameEn || 'عميل نقدي'
+                            : inv.customer?.nameEn || inv.customer?.nameAr || 'Cash Customer'}
                         </td>
                         <td className="p-3 text-center">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
