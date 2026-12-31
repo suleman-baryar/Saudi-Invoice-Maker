@@ -59,7 +59,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
   const [zoomMode, setZoomMode] = useState<'fit' | 'actual' | 'custom'>('fit');
   const [customZoom, setCustomZoom] = useState<number>(1);
   const [containerWidth, setContainerWidth] = useState<number>(850);
-  const [sheetHeight, setSheetHeight] = useState<number>(1150);
+  const [sheetHeight, setSheetHeight] = useState<number>(760);
 
   const A4_SHEET_WIDTH = 794; // Standard A4 width
 
@@ -69,7 +69,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
         setContainerWidth(containerRef.current.clientWidth);
       }
       if (sheetRef.current) {
-        setSheetHeight(sheetRef.current.offsetHeight || 1150);
+        setSheetHeight(sheetRef.current.offsetHeight || 760);
       }
     };
 
@@ -94,7 +94,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener('resize', updateDimensions);
     };
-  }, []);
+  }, [invoice.items.length, invoice.id, invoice.notesAr]);
 
   // Compute scale
   const availableWidth = Math.max(280, containerWidth - 16);
@@ -372,10 +372,9 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
               (printContainerRef as any).current = node;
               (sheetRef as any).current = node;
             }}
-            className="print-invoice-sheet bg-white border border-slate-300 shadow-xl p-8 sm:p-12 w-full text-slate-900 flex flex-col justify-between font-sans relative overflow-hidden"
+            className="print-invoice-sheet bg-white border border-slate-300 shadow-xl p-4 sm:p-6 w-full text-slate-900 flex flex-col justify-between font-sans relative overflow-hidden"
             style={{
               width: `${A4_SHEET_WIDTH}px`,
-              minHeight: '1100px',
               transform: `scale(${currentScale})`,
               transformOrigin: 'top left',
               position: 'absolute',
@@ -403,7 +402,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
 
           <div>
             {/* Header: Company Info + Purchase Invoice Title */}
-            <div className="border-b-2 border-emerald-800 pb-6 mb-6">
+            <div className="border-b-2 border-emerald-800 pb-3 mb-3">
               <div className="flex items-start justify-between gap-4">
                 {/* Left (or Right in RTL): Company details */}
                 <div className="space-y-1">
@@ -475,9 +474,9 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
             </div>
 
             {/* Supplier & Purchaser Info Cards */}
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-2 gap-3 mb-3">
               {/* Supplier Info */}
-              <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 text-xs space-y-1.5">
+              <div className="border border-slate-200 rounded-lg p-2.5 bg-slate-50/60 text-xs space-y-1">
                 <div className="flex items-center gap-1.5 text-emerald-800 font-bold border-b border-slate-200 pb-1">
                   <Building2 className="w-3.5 h-3.5" />
                   <span>بيانات المورد (Supplier Details)</span>
@@ -510,7 +509,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
               </div>
 
               {/* Purchaser Info & Payment Terms */}
-              <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 text-xs space-y-1.5">
+              <div className="border border-slate-200 rounded-lg p-2.5 bg-slate-50/60 text-xs space-y-1">
                 <div className="flex items-center gap-1.5 text-emerald-800 font-bold border-b border-slate-200 pb-1">
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>شروط الدفع والتسليم (Payment & Delivery)</span>
@@ -561,76 +560,78 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
             </div>
 
             {/* Items Table with Exact Proportions and No Text Overflow */}
-            <div className="mb-6 border-2 border-emerald-900 rounded-xl overflow-hidden shadow-2xs">
-              <table className="w-full table-fixed text-right text-xs border-collapse" dir="rtl">
+            <div className="mb-3 border border-emerald-900 rounded-lg overflow-hidden shadow-2xs">
+              <table className="w-full table-fixed text-right text-[11px] border-collapse" dir="rtl">
                 <thead>
                   <tr className="bg-emerald-900 text-white font-black text-center">
-                    <th className="w-[5%] py-2.5 px-1 border-l border-emerald-800">#</th>
-                    <th className="w-[36%] py-2.5 px-3 border-l border-emerald-800 text-right">
-                      <div className="text-xs sm:text-sm">وصف المواد / الأصناف</div>
-                      <div className="text-[10px] font-normal text-emerald-200">Item Description</div>
+                    <th className="w-[5%] py-1.5 px-1 border-l border-emerald-800">#</th>
+                    <th className="w-[36%] py-1.5 px-2 border-l border-emerald-800 text-right">
+                      <div className="text-[11px] leading-tight">وصف المواد / الأصناف</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">Item Description</div>
                     </th>
-                    <th className="w-[8%] py-2.5 px-1 border-l border-emerald-800">
-                      <div className="text-xs">الوحدة</div>
-                      <div className="text-[9px] font-normal text-emerald-200">Unit</div>
+                    <th className="w-[8%] py-1.5 px-1 border-l border-emerald-800">
+                      <div className="text-[11px] leading-tight">الوحدة</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">Unit</div>
                     </th>
-                    <th className="w-[8%] py-2.5 px-1 border-l border-emerald-800">
-                      <div className="text-xs">الكمية</div>
-                      <div className="text-[9px] font-normal text-emerald-200">Qty</div>
+                    <th className="w-[8%] py-1.5 px-1 border-l border-emerald-800">
+                      <div className="text-[11px] leading-tight">الكمية</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">Qty</div>
                     </th>
-                    <th className="w-[11%] py-2.5 px-1 border-l border-emerald-800">
-                      <div className="text-xs">سعر الوحدة</div>
-                      <div className="text-[9px] font-normal text-emerald-200">Unit Price</div>
+                    <th className="w-[11%] py-1.5 px-1 border-l border-emerald-800">
+                      <div className="text-[11px] leading-tight">سعر الوحدة</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">Unit Price</div>
                     </th>
-                    <th className="w-[8%] py-2.5 px-1 border-l border-emerald-800">
-                      <div className="text-xs">الخصم</div>
-                      <div className="text-[9px] font-normal text-emerald-200">Disc</div>
+                    <th className="w-[8%] py-1.5 px-1 border-l border-emerald-800">
+                      <div className="text-[11px] leading-tight">الخصم</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">Disc</div>
                     </th>
-                    <th className="w-[10%] py-2.5 px-1 border-l border-emerald-800">
-                      <div className="text-xs">الضريبة 15%</div>
-                      <div className="text-[9px] font-normal text-emerald-200">VAT</div>
+                    <th className="w-[10%] py-1.5 px-1 border-l border-emerald-800">
+                      <div className="text-[11px] leading-tight">الضريبة 15%</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">VAT</div>
                     </th>
-                    <th className="w-[14%] py-2.5 px-1 text-center">
-                      <div className="text-xs sm:text-sm">الإجمالي</div>
-                      <div className="text-[10px] font-normal text-emerald-200">Total (SAR)</div>
+                    <th className="w-[14%] py-1.5 px-1 text-center">
+                      <div className="text-[11px] leading-tight">الإجمالي</div>
+                      <div className="text-[9px] font-normal text-emerald-200 leading-tight">Total (SAR)</div>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {invoice.items.map((it, idx) => (
                     <tr key={it.id || idx} className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
-                      <td className="w-[5%] py-2.5 px-1 text-center font-mono text-slate-500 font-bold border-l border-slate-200 align-middle">
+                      <td className="w-[5%] py-1.5 px-1 text-center font-mono text-slate-500 font-bold border-l border-slate-200 align-middle">
                         {idx + 1}
                       </td>
-                      <td className="w-[36%] py-2.5 px-3 border-l border-slate-200 text-right align-middle">
-                        <div className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug break-words">
+                      <td className="w-[36%] py-1.5 px-2 border-l border-slate-200 text-right align-middle">
+                        <div className="font-extrabold text-xs text-slate-900 leading-tight break-words">
                           {it.nameAr}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] mt-0.5">
-                          {it.nameEn && <span className="text-slate-500 font-medium" dir="ltr">{it.nameEn}</span>}
-                          {it.code && (
-                            <span className="font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200 text-[9px]">
-                              #{it.code}
-                            </span>
-                          )}
-                        </div>
+                        {(it.nameEn || it.code) && (
+                          <div className="flex flex-wrap items-center gap-1 text-[9px] leading-tight mt-0.5">
+                            {it.nameEn && <span className="text-slate-500 font-medium" dir="ltr">{it.nameEn}</span>}
+                            {it.code && (
+                              <span className="font-mono text-slate-600 bg-slate-100 px-1 rounded border border-slate-200 text-[9px]">
+                                #{it.code}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
-                      <td className="w-[8%] py-2.5 px-1 text-center text-slate-700 font-bold border-l border-slate-200 text-xs align-middle">
+                      <td className="w-[8%] py-1.5 px-1 text-center text-slate-700 font-bold border-l border-slate-200 text-[11px] align-middle">
                         {it.unitAr || it.unit}
                       </td>
-                      <td className="w-[8%] py-2.5 px-1 text-center font-mono font-black text-slate-900 border-l border-slate-200 text-xs sm:text-sm align-middle">
+                      <td className="w-[8%] py-1.5 px-1 text-center font-mono font-black text-slate-900 border-l border-slate-200 text-xs align-middle">
                         {it.quantity}
                       </td>
-                      <td className="w-[11%] py-2.5 px-1 text-center font-mono font-bold text-slate-800 border-l border-slate-200 text-xs align-middle">
+                      <td className="w-[11%] py-1.5 px-1 text-center font-mono font-bold text-slate-800 border-l border-slate-200 text-[11px] align-middle">
                         {formatCurrency(it.unitPrice)}
                       </td>
-                      <td className="w-[8%] py-2.5 px-1 text-center font-mono text-rose-600 border-l border-slate-200 text-xs align-middle">
+                      <td className="w-[8%] py-1.5 px-1 text-center font-mono text-rose-600 border-l border-slate-200 text-[11px] align-middle">
                         {it.discountAmount > 0 ? `-${formatCurrency(it.discountAmount)}` : '-'}
                       </td>
-                      <td className="w-[10%] py-2.5 px-1 text-center font-mono font-bold text-emerald-800 border-l border-slate-200 text-xs align-middle">
+                      <td className="w-[10%] py-1.5 px-1 text-center font-mono font-bold text-emerald-800 border-l border-slate-200 text-[11px] align-middle">
                         {formatCurrency(it.vatAmount)}
                       </td>
-                      <td className="w-[14%] py-2.5 px-1 text-center font-mono font-black text-slate-900 border-l border-slate-200 text-xs sm:text-sm align-middle">
+                      <td className="w-[14%] py-1.5 px-1 text-center font-mono font-black text-slate-900 border-l border-slate-200 text-xs align-middle">
                         {formatCurrency(it.subtotalWithVat)}
                       </td>
                     </tr>
@@ -640,7 +641,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
             </div>
 
             {/* Financial Summary & Payment Breakdown */}
-            <div className="grid grid-cols-12 gap-6 mb-8">
+            <div className="grid grid-cols-12 gap-4 mb-3">
               {/* Left/Middle: Notes & Payment details */}
               <div className="col-span-7 space-y-3">
                 {invoice.notesAr && (
@@ -673,7 +674,7 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
               </div>
 
               {/* Right: Totals Box */}
-              <div className="col-span-5 bg-slate-50 border border-slate-300 rounded-xl p-3.5 space-y-2 text-xs">
+              <div className="col-span-5 bg-slate-50 border border-slate-300 rounded-lg p-2.5 space-y-1.5 text-[11px]">
                 <div className="flex justify-between items-center text-slate-600">
                   <span>المجموع الخاضع للضريبة:</span>
                   <span className="font-mono font-bold text-slate-800">
@@ -688,20 +689,20 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
                   </div>
                 )}
 
-                <div className="flex justify-between items-center text-emerald-800 border-b border-slate-200 pb-2">
+                <div className="flex justify-between items-center text-emerald-800 border-b border-slate-200 pb-1.5">
                   <span className="font-bold">ضريبة القيمة المضافة (15%):</span>
                   <span className="font-mono font-extrabold">+ {formatCurrency(invoice.totalVat)} ر.س</span>
                 </div>
 
-                <div className="flex justify-between items-center pt-1 text-slate-900 font-extrabold text-sm">
+                <div className="flex justify-between items-center pt-0.5 text-slate-900 font-extrabold text-xs sm:text-sm">
                   <span>إجمالي الفاتورة المطلوب:</span>
-                  <span className="font-mono font-black text-emerald-800 text-base">
+                  <span className="font-mono font-black text-emerald-800 text-sm sm:text-base">
                     {formatCurrency(invoice.grandTotal)} ر.س
                   </span>
                 </div>
 
                 {/* Paid & Remaining */}
-                <div className="border-t border-slate-200 pt-2 space-y-1 text-[11px]">
+                <div className="border-t border-slate-200 pt-1.5 space-y-0.5 text-[10px]">
                   <div className="flex justify-between items-center text-slate-700">
                     <span>المبلغ المسدد للمورد:</span>
                     <span className="font-mono font-bold text-emerald-700">
@@ -724,28 +725,28 @@ export const PurchaseInvoicePreview: React.FC<PurchaseInvoicePreviewProps> = ({
           </div>
 
           {/* Signatures & Footer Area */}
-          <div className="border-t border-slate-300 pt-6 mt-6">
-            <div className="grid grid-cols-3 gap-6 text-center text-xs">
-              <div className="space-y-10">
+          <div className="border-t border-slate-300 pt-3 mt-3">
+            <div className="grid grid-cols-3 gap-4 text-center text-[11px]">
+              <div className="space-y-6">
                 <span className="font-bold text-slate-700 block">أمين المستودع / المستلم</span>
                 <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto"></div>
-                <span className="text-[10px] text-slate-400">التوقيع والتاريخ</span>
+                <span className="text-[9px] text-slate-400">التوقيع والتاريخ</span>
               </div>
 
-              <div className="space-y-10">
+              <div className="space-y-6">
                 <span className="font-bold text-slate-700 block">المحاسب المعتمد / الإدارة</span>
                 <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto"></div>
-                <span className="text-[10px] text-slate-400">الختم والاعتماد</span>
+                <span className="text-[9px] text-slate-400">الختم والاعتماد</span>
               </div>
 
-              <div className="space-y-10">
+              <div className="space-y-6">
                 <span className="font-bold text-slate-700 block">مندوب / سائق المورد</span>
                 <div className="border-b border-dashed border-slate-400 w-3/4 mx-auto"></div>
-                <span className="text-[10px] text-slate-400">توقيع تسليم المواد</span>
+                <span className="text-[9px] text-slate-400">توقيع تسليم المواد</span>
               </div>
             </div>
 
-            <div className="text-center text-[10px] text-slate-400 pt-6">
+            <div className="text-center text-[9px] text-slate-400 pt-3">
               تم إصدار هذه الفاتورة عبر نظام مركز المالك للدهانات - متطابق مع ضريبة القيمة المضافة 15% بالمملكة العربية السعودية
             </div>
           </div>

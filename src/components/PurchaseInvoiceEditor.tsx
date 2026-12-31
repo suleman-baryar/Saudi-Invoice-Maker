@@ -1175,8 +1175,8 @@ export const PurchaseInvoiceEditor: React.FC<PurchaseInvoiceEditorProps> = ({
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar for Mobile & Desktop Convenience */}
-      <div className="sticky bottom-2 z-40 bg-white/95 backdrop-blur-md border-2 border-slate-300 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
+      {/* Bottom Action Bar (Placed statically at bottom of form so it never overlays inputs or navbar) */}
+      <div className="bg-white border-2 border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
             <Receipt className="w-5 h-5" />

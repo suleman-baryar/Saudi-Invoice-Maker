@@ -23,6 +23,9 @@ export async function downloadInvoicePdf(elementId: string, filename: string): P
   element.style.transform = 'none';
   element.style.position = 'static';
 
+  const originalMinHeight = element.style.minHeight;
+  element.style.minHeight = 'auto';
+
   try {
     const canvas = await html2canvas(element, {
       scale: 2, // 2x for sharp print rendering
@@ -43,17 +46,17 @@ export async function downloadInvoicePdf(elementId: string, filename: string): P
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
     const imgWidth = pdfWidth;
-    const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
     let heightLeft = imgHeight;
     let position = 0;
 
-    // First page
+    // First page (the sheet already includes clean internal A4 margins)
     pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
     heightLeft -= pdfHeight;
 
-    // Extra pages if long invoice
-    while (heightLeft > 0) {
+    // Extra pages only if meaningfully taller than one standard A4 page
+    while (heightLeft > 2) {
       position = heightLeft - imgHeight;
       pdf.addPage();
       pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
@@ -68,6 +71,7 @@ export async function downloadInvoicePdf(elementId: string, filename: string): P
     element.style.position = originalPosition;
     element.style.top = originalTop;
     element.style.left = originalLeft;
+    element.style.minHeight = originalMinHeight;
   }
 }
 
@@ -90,6 +94,9 @@ export async function generateInvoicePdfBase64(elementId: string): Promise<strin
   element.style.transform = 'none';
   element.style.position = 'static';
 
+  const originalMinHeight = element.style.minHeight;
+  element.style.minHeight = 'auto';
+
   try {
     const canvas = await html2canvas(element, {
       scale: 2,
@@ -110,7 +117,7 @@ export async function generateInvoicePdfBase64(elementId: string): Promise<strin
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
     const imgWidth = pdfWidth;
-    const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
     let heightLeft = imgHeight;
     let position = 0;
@@ -118,7 +125,7 @@ export async function generateInvoicePdfBase64(elementId: string): Promise<strin
     pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
     heightLeft -= pdfHeight;
 
-    while (heightLeft > 0) {
+    while (heightLeft > 2) {
       position = heightLeft - imgHeight;
       pdf.addPage();
       pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
@@ -132,6 +139,7 @@ export async function generateInvoicePdfBase64(elementId: string): Promise<strin
     element.style.position = originalPosition;
     element.style.top = originalTop;
     element.style.left = originalLeft;
+    element.style.minHeight = originalMinHeight;
   }
 }
 

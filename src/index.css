@@ -71,8 +71,9 @@
     box-shadow: none !important;
     border: none !important;
     margin: 0 !important;
-    padding: 10mm !important;
+    padding: 5mm !important;
     width: 100% !important;
+    min-height: auto !important;
     transform: none !important;
     position: static !important;
     page-break-after: avoid;
@@ -80,7 +81,7 @@
 
   @page {
     size: A4 portrait;
-    margin: 8mm 6mm;
+    margin: 5mm;
   }
 }
 

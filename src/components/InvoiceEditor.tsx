@@ -1240,8 +1240,8 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
         </div>
       </div>
 
-      {/* Bottom Sticky Action Bar (Fixed at bottom for easy access on mobile and desktop) */}
-      <div className="sticky bottom-2 z-40 bg-white/95 backdrop-blur-md p-3.5 sm:p-5 rounded-2xl border-2 border-slate-300 shadow-xl space-y-3">
+      {/* Bottom Action Bar (Placed statically at bottom of form so it never overlays inputs or navbar) */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border-2 border-slate-200 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-700 text-xs sm:text-base">
